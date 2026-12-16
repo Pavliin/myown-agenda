@@ -277,14 +277,16 @@ fun OccRow(o: Occurrence, day: LocalDate, onOpen: (Occurrence) -> Unit, onToggle
 
 /** Planning : liste continue des jours à venir qui ont quelque chose (aujourd'hui toujours affiché). */
 @Composable
-fun ScheduleView(from: LocalDate, to: LocalDate, byDay: Map<LocalDate, List<Occurrence>>, onOpen: (Occurrence) -> Unit, onToggleTask: (Occurrence) -> Unit) {
+fun ScheduleView(from: LocalDate, to: LocalDate, focus: LocalDate, byDay: Map<LocalDate, List<Occurrence>>, onOpen: (Occurrence) -> Unit, onToggleTask: (Occurrence) -> Unit) {
     val today = LocalDate.now()
-    val days = remember(byDay, from, to) {
+    val days = remember(byDay, from, to, focus) {
         generateSequence(from) { it.plusDays(1) }.takeWhile { it < to }.filter { d ->
-            d == today || byDay[d].orEmpty().any { !(it.kind == OccKind.DEADLINE && it.startDate != d) }
+            d == today || d == focus || byDay[d].orEmpty().any { !(it.kind == OccKind.DEADLINE && it.startDate != d) }
         }.toList()
     }
-    val state = rememberLazyListState(initialFirstVisibleItemIndex = days.indexOf(today).coerceAtLeast(0))
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = days.indexOf(focus).coerceAtLeast(0))
+    // « Aller à » : on se replace sur le jour demandé.
+    LaunchedEffect(focus) { days.indexOf(focus).takeIf { it >= 0 }?.let { state.scrollToItem(it) } }
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 96.dp)) {
         days.forEach { d ->
             item(key = d.toString()) {

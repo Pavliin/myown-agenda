@@ -83,6 +83,22 @@ class AgendaViewModel(val app: AgendaApp) : ViewModel() {
         app.prefs.setViewMode(m)
     }
     fun goToday() { anchor.value = LocalDate.now(); selectedDay.value = LocalDate.now() }
+    fun goTo(date: LocalDate) { anchor.value = date; selectedDay.value = date }
+
+    /** Une plage choisie : on prend la vue qui la montre en entier, puis on s'y place. */
+    fun goToRange(start: LocalDate, end: LocalDate) {
+        val days = end.toEpochDay() - start.toEpochDay() + 1
+        val sameWeek = start.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) == end.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val m = when {
+            days <= 1 -> ViewMode.DAY
+            days <= 7 && sameWeek -> ViewMode.WEEK
+            days <= 3 -> ViewMode.THREE_DAYS
+            start.month == end.month && start.year == end.year -> ViewMode.MONTH
+            else -> ViewMode.SCHEDULE
+        }
+        setMode(m)
+        goTo(start)
+    }
     fun refresh() = viewModelScope.launch { repo.sync() }
 
     suspend fun obj(href: String): CalObject? = repo.dao.get(href)

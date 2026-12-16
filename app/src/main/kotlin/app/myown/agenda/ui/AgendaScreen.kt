@@ -71,6 +71,15 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.rememberDateRangePickerState
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePicker
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDrawerState
@@ -135,6 +144,7 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
     var detail by remember { mutableStateOf<Occurrence?>(null) }
     var newTask by remember { mutableStateOf(false) }
     var newCalendar by remember { mutableStateOf<Boolean?>(null) }
+    var goTo by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
 
@@ -199,7 +209,13 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
             topBar = {
                 Column {
                     TopAppBar(
-                        title = { Text(title, maxLines = 1) },
+                        // Toucher le titre : aller à une date ou à une plage.
+                        title = {
+                            Row(Modifier.clickable { goTo = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(title, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                                Icon(Icons.Filled.ArrowDropDown, "Aller à une date")
+                            }
+                        },
                         navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, "Menu") } },
                         actions = {
                             if (sync is AgendaRepository.SyncState.Failed) Icon(Icons.Outlined.CloudOff, "Hors ligne", tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -242,7 +258,7 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
                     ViewMode.MONTH -> MonthView(anchor, selected, byDay,
                         onAnchor = { vm.anchor.value = it; if (YearMonth.from(selected) != YearMonth.from(it)) vm.selectedDay.value = if (YearMonth.from(it) == YearMonth.now()) LocalDate.now() else it },
                         onSelect = { vm.selectedDay.value = it }, onOpen = open, onToggleTask = toggle)
-                    ViewMode.SCHEDULE -> ScheduleView(range.first, range.second, byDay, open, toggle)
+                    ViewMode.SCHEDULE -> ScheduleView(range.first, range.second, anchor, byDay, open, toggle)
                     else -> TimelineView(mode.days, anchor, byDay, onAnchor = { vm.anchor.value = it }, onOpen = open, onToggleTask = toggle,
                         onCreateAt = { onEdit(null, null, it) })
                 }
@@ -251,6 +267,12 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
     }
 
     detail?.let { occ -> OccurrenceSheet(vm, occ, onDismiss = { detail = null }, onEdit = { detail = null; onEdit(occ.href, occ.key, null) }) }
+    if (goTo) GoToDialog(
+        initial = if (mode == ViewMode.MONTH) selected else anchor,
+        onDismiss = { goTo = false },
+        onDate = { vm.goTo(it); goTo = false },
+        onRange = { a, b -> vm.goToRange(a, b); goTo = false },
+    )
     if (newTask) NewTaskSheet(if (mode == ViewMode.MONTH) selected else anchor, onDismiss = { newTask = false }) { t, d, time, deadline -> vm.createTask(t, d, time, deadline) }
     newCalendar?.let { tasks ->
         NewCalendarDialog(tasks, onDismiss = { newCalendar = null }) { name, color -> vm.createCalendar(name, color, tasks) }
@@ -438,4 +460,36 @@ fun NewCalendarDialog(tasks: Boolean, onDismiss: () -> Unit, onCreate: (String, 
             }
         },
     )
+}
+
+/** « Aller à » : une date (calendrier ou saisie au clavier) ou une plage de dates. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GoToDialog(initial: LocalDate, onDismiss: () -> Unit, onDate: (LocalDate) -> Unit, onRange: (LocalDate, LocalDate) -> Unit) {
+    fun LocalDate.millis() = toEpochDay() * 86_400_000L
+    fun Long.date() = LocalDate.ofEpochDay(Math.floorDiv(this, 86_400_000L))
+    var tab by rememberSaveable { mutableStateOf(0) }
+    val single = rememberDatePickerState(initialSelectedDateMillis = initial.millis())
+    val range = rememberDateRangePickerState(initialDisplayedMonthMillis = initial.millis())
+    val ok = if (tab == 0) single.selectedDateMillis != null else range.selectedStartDateMillis != null
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(enabled = ok, onClick = {
+                if (tab == 0) single.selectedDateMillis?.let { onDate(it.date()) }
+                else range.selectedStartDateMillis?.let { a -> onRange(a.date(), (range.selectedEndDateMillis ?: a).date()) }
+            }) { Text("Aller") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+    ) {
+        // Le contenu du dialogue est posé dans une Box : il faut notre propre colonne.
+        Column {
+            TabRow(selectedTabIndex = tab) {
+                Tab(tab == 0, { tab = 0 }, text = { Text("Date") })
+                Tab(tab == 1, { tab = 1 }, text = { Text("Plage") })
+            }
+            if (tab == 0) DatePicker(single)
+            else DateRangePicker(range, modifier = Modifier.weight(1f, fill = false))
+        }
+    }
 }
