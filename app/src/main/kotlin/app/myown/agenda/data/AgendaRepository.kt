@@ -239,10 +239,13 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
             }
             (local.keys - remote.map { it.url }.toSet()).forEach { dao.deleteObjectsOf(it); dao.deleteCalendar(it) }
             push(cal)
+            val subscriptions = remote.filter { it.isSubscription }.map { it.url }.toSet()
             for (c in dao.calendars()) {
                 // Une liste de tâches non affichée n'est pas téléchargée.
                 if (!c.supportsEvents && !c.showTasks) continue
-                val res = cal.sync(c.url, c.syncToken)
+                // Abonnements : Nextcloud ne sait pas les synchroniser par différence, on compare les ETags.
+                val res = if (c.url in subscriptions) cal.syncByEtags(c.url, dao.objectsOf(c.url).associate { it.href to it.etag })
+                else cal.sync(c.url, c.syncToken)
                 val pendingHrefs = dao.objectsOf(c.url).filter { it.pending != Pending.NONE }.map { it.href }.toSet()
                 if (res.fullResync) {
                     val serverHrefs = res.changed.map { dav.resolve(it.href).toString() }.toSet()
