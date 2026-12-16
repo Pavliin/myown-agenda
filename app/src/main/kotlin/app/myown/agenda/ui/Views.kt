@@ -397,7 +397,7 @@ private fun AllDayChip(o: Occurrence, day: LocalDate, days: Int, onOpen: (Occurr
     val lead = o.kind == OccKind.DEADLINE && day != o.startDate
     if (lead) {
         if (o.completed) return
-        Box(Modifier.fillMaxWidth().padding(vertical = 2.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).clickable { onOpen(o) }
+        Box(Modifier.fillMaxWidth().padding(vertical = 2.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).clickable { onOpen(o) }
             .background(Brush.horizontalGradient(listOf(c.copy(alpha = leadAlpha(o, day) - 0.1f), c.copy(alpha = leadAlpha(o, day.plusDays(1)).coerceAtMost(1f))))))
         return
     }

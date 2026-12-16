@@ -144,7 +144,7 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
         else -> {
             val s = if (mode == ViewMode.WEEK) anchor.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)) else anchor
             val e = s.plusDays(mode.days - 1L)
-            if (s.month == e.month) Dates.monthTitle(s) else "${Dates.short(s)} – ${Dates.short(e)}"
+            if (s.month == e.month) Dates.monthTitle(s) else "${Dates.short(s)} – ${Dates.short(e)}".replaceFirstChar { it.uppercase() }
         }
     }
 
@@ -216,7 +216,7 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
             },
             floatingActionButton = {
                 Column(horizontalAlignment = Alignment.End) {
-                    if (vm.taskList() != null) {
+                    if (calendars.any { it.showTasks && it.writable && it.supportsTodos }) {
                         SmallFloatingActionButton(onClick = { newTask = true }) { Icon(Icons.Outlined.TaskAlt, "Nouvelle tâche") }
                         Spacer(Modifier.height(12.dp))
                     }
