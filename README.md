@@ -4,6 +4,7 @@ Appli Android d'agenda branchée directement sur Nextcloud (CalDAV).
 
 - Vues **mois** (avec la liste du jour sélectionné), **semaine**, **3 jours**, **jour** et **planning**. On glisse pour changer de période.
 - Agendas personnels et partagés, affichables ou masquables ; création d'un agenda.
+- Abonnements ajoutés dans Nextcloud (« Nouvel abonnement depuis un lien », par exemple les séances openGym), en lecture seule. Nextcloud les rafraîchit lui-même, l'appli suit.
 - Événements : journée entière ou horaire, plusieurs jours, lieu (ouvre la carte), description, rappels, récurrences.
 - Modifier ou supprimer une occurrence : « cet événement », « cet événement et les suivants », « tous ».
 - **Tâches dans l'agenda**, depuis la liste « Tâches » (ou toute liste cochée dans le menu) :
