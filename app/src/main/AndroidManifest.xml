@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Signal « tâches modifiées » entre Agenda et Tâches, réservé aux applis signées avec la même clé. -->
+    <permission
+        android:name="app.myown.permission.SYNC_NUDGE"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="app.myown.permission.SYNC_NUDGE" />
     <!-- Rappels à l'heure exacte (autorisé pour les applis agenda/rappels). -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
@@ -29,5 +34,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <receiver
+            android:name=".SyncNudgeReceiver"
+            android:exported="true"
+            android:permission="app.myown.permission.SYNC_NUDGE">
+            <intent-filter>
+                <action android:name="app.myown.action.CALDAV_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

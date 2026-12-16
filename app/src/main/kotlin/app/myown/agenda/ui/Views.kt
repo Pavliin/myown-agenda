@@ -125,7 +125,8 @@ fun MonthView(
                     color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
-        HorizontalPager(pager, Modifier.fillMaxWidth().height(380.dp), beyondViewportPageCount = 1) { page ->
+        // Défilement vertical vide : il transmet le geste « tirer vers le bas » à la synchro (PullToRefreshBox).
+        HorizontalPager(pager, Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).height(380.dp), beyondViewportPageCount = 1) { page ->
             val ym = base.plusMonths((page - MONTH_START).toLong())
             MonthGrid(ym, selected, byDay, onSelect)
         }

@@ -207,14 +207,7 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
 
     // ------------------------------------------------------------ Synchronisation
 
-    fun requestSync() {
-        val req = OneTimeWorkRequestBuilder<AgendaSyncWorker>()
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-            .build()
-        WorkManager.getInstance(context).enqueueUniqueWork("sync-now", ExistingWorkPolicy.APPEND_OR_REPLACE, req)
-    }
+    fun requestSync() = app.myown.core.android.util.SyncNow.request(context, AgendaSyncWorker::class.java, 30)
 
     fun schedulePeriodic() {
         val req = PeriodicWorkRequestBuilder<AgendaSyncWorker>(30, TimeUnit.MINUTES)
@@ -238,6 +231,8 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
                     r.supportsEvents, r.supportsTodos, l?.syncToken, r.order ?: (100 + i), l?.visible ?: true, showTasks))
             }
             (local.keys - remote.map { it.url }.toSet()).forEach { dao.deleteObjectsOf(it); dao.deleteCalendar(it) }
+            // Des tâches partent vers Nextcloud : l'appli Tâches sera prévenue après la synchro.
+            val sentTasks = dao.pending().any { it.isTodo }
             push(cal)
             val subscriptions = remote.filter { it.isSubscription }.map { it.url }.toSet()
             for (c in dao.calendars()) {
@@ -260,8 +255,10 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
             }
             scheduleReminders()
             _state.value = SyncState.Idle
+            if (sentTasks) app.myown.core.android.util.SyncNudge.send(context, app.myown.core.android.util.SyncNudge.TACHES)
             return true
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             _state.value = SyncState.Failed(describe(e))
             if (e is DavException && e.code == 401) throw e
             return false

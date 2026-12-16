@@ -72,6 +72,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -229,7 +230,12 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
             },
             snackbarHost = { SnackbarHost(snackbar) },
         ) { pad ->
-            Box(Modifier.padding(pad).fillMaxSize()) {
+            // Tirer vers le bas (sur la liste du jour, le planning ou les heures) relance une synchro.
+            PullToRefreshBox(
+                isRefreshing = sync is AgendaRepository.SyncState.Running && calendars.isNotEmpty(),
+                onRefresh = { vm.refresh() },
+                modifier = Modifier.padding(pad).fillMaxSize(),
+            ) {
                 val open: (Occurrence) -> Unit = { detail = it }
                 val toggle: (Occurrence) -> Unit = { vm.toggleTask(it.href) }
                 when (mode) {
