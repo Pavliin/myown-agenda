@@ -1,0 +1,112 @@
+package app.myown.agenda.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.myown.agenda.AgendaApp
+import app.myown.agenda.ViewMode
+import app.myown.agenda.data.AgendaRepository
+import app.myown.agenda.data.CalObject
+import app.myown.agenda.data.CalendarEntity
+import app.myown.agenda.data.Occurrence
+import app.myown.core.android.auth.describe
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
+
+class AgendaViewModel(val app: AgendaApp) : ViewModel() {
+    val repo: AgendaRepository = app.repository
+    private val zone = ZoneId.systemDefault()
+    val mode = app.prefs.viewMode
+    val anchor = MutableStateFlow(LocalDate.now())
+    val selectedDay = MutableStateFlow(LocalDate.now())
+    val messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val syncState: StateFlow<AgendaRepository.SyncState> = repo.state
+
+    val calendars: StateFlow<List<CalendarEntity>> = repo.calendars.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Période chargée pour la vue courante (un peu plus large pour glisser sans attente). */
+    fun window(mode: ViewMode, anchor: LocalDate): Pair<LocalDate, LocalDate> = when (mode) {
+        ViewMode.MONTH -> {
+            val first = anchor.withDayOfMonth(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            first.minusWeeks(1) to first.plusWeeks(7)
+        }
+        ViewMode.SCHEDULE -> anchor.minusDays(7) to anchor.plusDays(120)
+        else -> {
+            val start = if (mode == ViewMode.WEEK) anchor.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) else anchor
+            start.minusDays(mode.days.toLong()) to start.plusDays(mode.days * 2L)
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun occurrencesFor(range: Flow<Pair<LocalDate, LocalDate>>): Flow<List<Occurrence>> = range.flatMapLatest { (from, to) ->
+        val f = from.atStartOfDay(zone).toInstant().toEpochMilli()
+        val t = to.atStartOfDay(zone).toInstant().toEpochMilli()
+        combine(repo.dao.observeRange(f, t), repo.calendars) { objs, cals ->
+            repo.expander.expand(objs, cals.associateBy { it.url }, from, to).sortedWith(compareBy({ it.start }, { !it.allDay }, { it.end }))
+        }.flowOn(Dispatchers.Default)
+    }
+
+    val range: StateFlow<Pair<LocalDate, LocalDate>> = combine(mode, anchor) { m, a -> window(m, a) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, window(mode.value, anchor.value))
+
+    val occurrences: StateFlow<List<Occurrence>> = occurrencesFor(range).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Occurrences par jour (une occurrence sur plusieurs jours apparaît chaque jour). */
+    val byDay: StateFlow<Map<LocalDate, List<Occurrence>>> = occurrences.map { list ->
+        val m = HashMap<LocalDate, MutableList<Occurrence>>()
+        for (o in list) {
+            var d = o.leadFrom ?: o.startDate
+            val last = o.endDate
+            var guard = 0
+            while (d <= last && guard++ < 62) { m.getOrPut(d) { mutableListOf() } += o; d = d.plusDays(1) }
+        }
+        m
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    fun setMode(m: ViewMode) = app.prefs.setViewMode(m)
+    fun goToday() { anchor.value = LocalDate.now(); selectedDay.value = LocalDate.now() }
+    fun refresh() = viewModelScope.launch { repo.sync() }
+
+    suspend fun obj(href: String): CalObject? = repo.dao.get(href)
+
+    fun toggleTask(href: String) = viewModelScope.launch { repo.dao.get(href)?.let { repo.toggleTask(it) } }
+
+    fun createTask(title: String, day: LocalDate, time: java.time.LocalTime?, deadline: Boolean) = viewModelScope.launch {
+        val list = taskList() ?: run { messages.tryEmit("Aucune liste « Tâches » : créez-la dans les réglages."); return@launch }
+        repo.createTask(list, title, day, time, deadline)
+    }
+
+    /** Liste où l'agenda crée les tâches : la première liste affichée dans l'agenda. */
+    fun taskList(): String? = calendars.value.firstOrNull { it.showTasks && it.writable && it.supportsTodos }?.url
+
+    fun setVisible(url: String, v: Boolean) = viewModelScope.launch { repo.setVisible(url, v) }
+
+    fun setShowTasks(url: String, v: Boolean) = viewModelScope.launch {
+        repo.setShowTasks(url, v)
+        if (v) { repo.resetToken(url); repo.sync() }
+    }
+
+    fun createCalendar(name: String, color: String, tasks: Boolean) = viewModelScope.launch {
+        try { repo.createCalendar(name, color, tasks) } catch (e: Exception) { messages.tryEmit(describe(e)) }
+    }
+
+    fun defaultCalendar(): String? {
+        val w = calendars.value.filter { it.writable && it.supportsEvents }
+        app.prefs.defaultCalendar.value?.let { u -> if (w.any { it.url == u }) return u }
+        return w.firstOrNull { it.visible }?.url ?: w.firstOrNull()?.url
+    }
+}

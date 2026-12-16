@@ -1,0 +1,58 @@
+package app.myown.agenda
+
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import app.myown.agenda.data.AgendaDb
+import app.myown.agenda.data.AgendaRepository
+import app.myown.agenda.ui.MainActivity
+import app.myown.core.android.auth.AccountStore
+import app.myown.core.android.ui.UiPrefs
+import app.myown.core.android.util.ReminderHost
+import app.myown.core.android.util.Reminders
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+
+class AgendaApp : Application(), ReminderHost {
+    val userAgent by lazy { "MyOwn Agenda/${BuildConfig.VERSION_NAME} (Android)" }
+    val store by lazy { AccountStore(this, userAgent) }
+    val uiPrefs by lazy { UiPrefs(this) }
+    val prefs by lazy { AgendaPrefs(this) }
+    val db by lazy { AgendaDb.create(this) }
+    val repository by lazy { AgendaRepository(this, db, store) }
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    override fun onCreate() {
+        super.onCreate()
+        Reminders.ensureChannel(this, "Rappels d'événements")
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) { if (store.current.value != null) repository.requestSync() }
+        })
+        if (store.current.value != null) repository.schedulePeriodic()
+    }
+
+    override fun rescheduleReminders() { scope.launch { repository.scheduleReminders() } }
+    override val notificationIcon: Int get() = R.drawable.ic_notification
+    override fun launchIntent(context: Context, deepLink: String?): Intent = Intent(context, MainActivity::class.java)
+}
+
+enum class ViewMode(val label: String, val days: Int) { SCHEDULE("Planning", 0), DAY("Jour", 1), THREE_DAYS("3 jours", 3), WEEK("Semaine", 7), MONTH("Mois", 0) }
+
+class AgendaPrefs(context: Context) {
+    private val p = context.getSharedPreferences("agenda", Context.MODE_PRIVATE)
+    val viewMode = MutableStateFlow(runCatching { ViewMode.valueOf(p.getString("view", "")!!) }.getOrDefault(ViewMode.MONTH))
+    val defaultCalendar = MutableStateFlow(p.getString("defaultCalendar", null))
+    val defaultDuration = MutableStateFlow(p.getInt("duration", 60))
+    val defaultReminder = MutableStateFlow(p.getInt("reminder", 15).takeIf { it >= 0 })
+
+    fun setViewMode(m: ViewMode) { p.edit().putString("view", m.name).apply(); viewMode.value = m }
+    fun setDefaultCalendar(u: String?) { p.edit().putString("defaultCalendar", u).apply(); defaultCalendar.value = u }
+    fun setDefaultDuration(m: Int) { p.edit().putInt("duration", m).apply(); defaultDuration.value = m }
+    fun setDefaultReminder(m: Int?) { p.edit().putInt("reminder", m ?: -1).apply(); defaultReminder.value = m }
+}
