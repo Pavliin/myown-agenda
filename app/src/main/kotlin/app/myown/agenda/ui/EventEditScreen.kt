@@ -149,17 +149,23 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
         val d = draft
         val url = d.calendarUrl ?: return
         scope.launch {
-            vm.repo.saveEvent(existing, url, occ, sc) { c ->
+            val o = occ
+            vm.repo.saveEvent(existing, url, o, sc) { c ->
                 c.summary = d.title.trim().ifEmpty { "(sans titre)" }
                 val oldStart = c.dtStart
+                // « Tous les événements » depuis une occurrence : on applique le décalage à la
+                // série (sinon toute la série partirait de la date de cette occurrence).
+                val start = if (sc == Scope.ALL && o?.originalStart != null && oldStart != null)
+                    oldStart.localDateTime(zone).plus(Duration.between(o.start, d.start)) else d.start
+                val end = start.plus(Duration.between(d.start, d.end))
                 if (d.allDay) {
-                    c.dtStart = ICalDate.Day(d.start.toLocalDate())
-                    c.dtEnd = ICalDate.Day(d.end.toLocalDate().plusDays(1))
+                    c.dtStart = ICalDate.Day(start.toLocalDate())
+                    c.dtEnd = ICalDate.Day(end.toLocalDate().plusDays(1))
                 } else {
                     // On garde le fuseau d'origine de l'événement s'il en avait un.
                     val z = (oldStart as? ICalDate.Zoned)?.takeIf { !it.utc }?.dateTime?.zone ?: zone
-                    c.dtStart = ICalDate.zoned(d.start, z)
-                    c.dtEnd = ICalDate.zoned(d.end, z)
+                    c.dtStart = ICalDate.zoned(start, z)
+                    c.dtEnd = ICalDate.zoned(end, z)
                 }
                 c.remove("DURATION")
                 c.location = d.location.ifBlank { null }

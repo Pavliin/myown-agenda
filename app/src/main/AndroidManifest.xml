@@ -4,6 +4,11 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
 
+    <!-- Pour ouvrir une tâche dans l'appli Tâches (visibilité des paquets, Android 11+). -->
+    <queries>
+        <package android:name="app.myown.taches" />
+    </queries>
+
     <application
         android:name=".AgendaApp"
         android:allowBackup="false"

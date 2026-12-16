@@ -77,7 +77,11 @@ class AgendaViewModel(val app: AgendaApp) : ViewModel() {
         m
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
-    fun setMode(m: ViewMode) = app.prefs.setViewMode(m)
+    fun setMode(m: ViewMode) {
+        if (mode.value == ViewMode.MONTH && m != ViewMode.MONTH) anchor.value = selectedDay.value
+        if (m == ViewMode.MONTH) selectedDay.value = anchor.value
+        app.prefs.setViewMode(m)
+    }
     fun goToday() { anchor.value = LocalDate.now(); selectedDay.value = LocalDate.now() }
     fun refresh() = viewModelScope.launch { repo.sync() }
 

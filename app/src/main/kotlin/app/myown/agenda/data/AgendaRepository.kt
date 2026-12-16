@@ -233,7 +233,7 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
             remote.forEachIndexed { i, r ->
                 val l = local[r.url]
                 // Par défaut, seules les tâches de la liste « Tâches » s'affichent dans l'agenda.
-                val showTasks = l?.showTasks ?: (r.supportsTodos && r.displayName.trim().equals("Tâches", true))
+                val showTasks = l?.showTasks ?: (r.supportsTodos && isTaskListName(r.displayName))
                 dao.upsertCalendar(CalendarEntity(r.url, r.displayName, r.color, r.writable, r.isShared, r.ownerDisplayName,
                     r.supportsEvents, r.supportsTodos, l?.syncToken, r.order ?: (100 + i), l?.visible ?: true, showTasks))
             }
@@ -322,6 +322,12 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
         }
         Reminders.replaceAll(context, list)
     }
+}
+
+/** « Tâches », « Taches », « Tasks »… : la liste dont les tâches s'affichent par défaut. */
+fun isTaskListName(name: String): Boolean {
+    val n = java.text.Normalizer.normalize(name.trim().lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
+    return n == "taches" || n == "tasks" || n == "todo" || n == "a faire"
 }
 
 class AgendaSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {

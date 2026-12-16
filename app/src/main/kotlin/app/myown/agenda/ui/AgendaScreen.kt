@@ -95,6 +95,7 @@ import app.myown.agenda.data.CalObject
 import app.myown.agenda.data.OccKind
 import app.myown.agenda.data.Occurrence
 import app.myown.agenda.data.Scope
+import app.myown.agenda.data.isTaskListName
 import app.myown.core.android.ui.CalendarPalette
 import app.myown.core.android.ui.ColorDot
 import app.myown.core.android.ui.DatePickerModal
@@ -171,7 +172,7 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
                     }
                 }
                 Text("Tâches affichées", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp))
-                val todoLists = calendars.filter { it.supportsTodos && !it.supportsEvents || it.supportsTodos && it.showTasks }
+                val todoLists = calendars.filter { it.supportsTodos }
                 if (todoLists.isEmpty()) Text("Aucune liste de tâches", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
                 todoLists.forEach { c ->
                     Row(Modifier.fillMaxWidth().clickable { vm.setShowTasks(c.url, !c.showTasks) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -181,7 +182,7 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
                         Text(c.name)
                     }
                 }
-                if (calendars.none { it.name.equals("Tâches", true) && it.supportsTodos }) {
+                if (calendars.none { isTaskListName(it.name) && it.supportsTodos }) {
                     TextButton(onClick = { newCalendar = true; scope.launch { drawer.close() } }, modifier = Modifier.padding(start = 8.dp)) { Text("Créer la liste « Tâches »") }
                 }
                 NavigationDrawerItem(label = { Text("Nouvel agenda") }, icon = { Icon(Icons.Outlined.Add, null) }, selected = false,
@@ -309,10 +310,11 @@ fun OccurrenceSheet(vm: AgendaViewModel, occ: Occurrence, onDismiss: () -> Unit,
                     if (writable) FilledTonalButton(onClick = { vm.toggleTask(occ.href); onDismiss() }) {
                         Icon(Icons.Outlined.CheckCircle, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(if (occ.completed) "Rouvrir" else "Terminer")
                     }
-                    OutlinedButton(onClick = {
-                        // L'appli Tâches ouvre la même tâche (même objet CalDAV).
-                        val i = context.packageManager.getLaunchIntentForPackage("app.myown.taches")?.putExtra("task", occ.href)
-                        if (i != null) context.startActivity(i)
+                    // L'appli Tâches ouvre la même tâche (même objet CalDAV).
+                    val open = remember { context.packageManager.getLaunchIntentForPackage("app.myown.taches") }
+                    if (open != null) OutlinedButton(onClick = {
+                        context.startActivity(Intent(open).putExtra("task", occ.href)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                     }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Ouvrir dans Tâches") }
                 }
             }

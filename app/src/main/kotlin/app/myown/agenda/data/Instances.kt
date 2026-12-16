@@ -58,7 +58,7 @@ class InstanceExpander(private val zone: ZoneId = ZoneId.systemDefault()) {
     }
 
     private fun parse(o: CalObject): ICalComponent? {
-        val sig = o.etag ?: o.ics.hashCode().toString()
+        val sig = o.ics.length.toString() + ":" + o.ics.hashCode()
         synchronized(cache) { cache[o.href]?.let { if (it.first == sig) return it.second } }
         val c = runCatching { ICalParser.parse(o.ics) }.getOrNull() ?: return null
         synchronized(cache) { cache[o.href] = sig to c }
