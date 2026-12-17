@@ -1,5 +1,7 @@
 # Agenda (MyOwn)
 
+[![CI](https://github.com/Pavliin/myown-agenda/actions/workflows/ci.yml/badge.svg)](https://github.com/Pavliin/myown-agenda/actions/workflows/ci.yml)
+
 Appli Android d'agenda pour **Nextcloud et tout serveur CalDAV** (Radicale, Baïkal, SOGo, Fastmail…), sans serveur intermédiaire. Conçue d'abord pour Nextcloud, dans le cadre de [MyOwn](https://github.com/Pavliin/MyOwn).
 
 - Vues **mois** (avec la liste du jour sélectionné), **semaine**, **3 jours**, **jour** et **planning**. On glisse pour changer de période.
