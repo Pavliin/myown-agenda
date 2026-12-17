@@ -1,0 +1,6 @@
+Première version publique.
+
+- Vues mois, semaine, 3 jours, jour et planning, avec navigation rapide vers une date ou une plage.
+- Nextcloud ou tout serveur CalDAV ; agendas partagés et abonnements.
+- Récurrences, rappels à l'heure exacte, tâches et échéances affichées dans l'agenda.
+- Fonctionne hors ligne, fusion des modifications concurrentes.
