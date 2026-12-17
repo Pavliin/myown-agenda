@@ -1,19 +1,27 @@
 # Agenda (MyOwn)
 
-Appli Android d'agenda branchée directement sur Nextcloud (CalDAV).
+Appli Android d'agenda pour **Nextcloud et tout serveur CalDAV** (Radicale, Baïkal, SOGo, Fastmail…), sans serveur intermédiaire. Conçue d'abord pour Nextcloud, dans le cadre de [MyOwn](https://github.com/Pavliin/MyOwn).
 
 - Vues **mois** (avec la liste du jour sélectionné), **semaine**, **3 jours**, **jour** et **planning**. On glisse pour changer de période.
 - Agendas personnels et partagés, affichables ou masquables ; création d'un agenda.
-- Abonnements ajoutés dans Nextcloud (« Nouvel abonnement depuis un lien », par exemple les séances openGym), en lecture seule. Nextcloud les rafraîchit lui-même, l'appli suit.
+- Abonnements (Nextcloud) : ceux ajoutés par « Nouvel abonnement depuis un lien », par exemple le planning d'une salle de sport, s'affichent en lecture seule. Nextcloud les rafraîchit lui-même, l'appli suit.
 - Événements : journée entière ou horaire, plusieurs jours, lieu (ouvre la carte), description, rappels, récurrences.
 - Modifier ou supprimer une occurrence : « cet événement », « cet événement et les suivants », « tous ».
-- **Tâches dans l'agenda**, depuis la liste « Tâches » (ou toute liste cochée dans le menu) :
+- **Tâches dans l'agenda** (si le serveur gère les tâches CalDAV, VTODO), depuis la liste « Tâches » (ou toute liste cochée dans le menu) :
   - tâche datée : un rond à cocher le jour prévu ;
   - échéance : un drapeau le jour J et, les 7 jours d'avant, une barre dont la teinte monte jusqu'à l'échéance ;
   - le planning et la liste du jour ont une section « Échéances à venir » avec le compte à rebours.
 - Créer une tâche depuis l'agenda (bouton secondaire), cocher une tâche, l'ouvrir dans l'appli Tâches.
 - Rappels à l'heure exacte, reprogrammés après un redémarrage.
 - Hors ligne d'abord, fusion des modifications concurrentes, thème sombre par défaut et couleurs du téléphone.
+
+## Serveurs compatibles
+
+| Serveur | État |
+|---|---|
+| Nextcloud | Utilisée au quotidien (Nextcloud 35). Connexion dans le navigateur, abonnements, agendas partagés. |
+| Radicale | Testée (3.9) : connexion, création d'agenda, événements créés sur le téléphone et sur le serveur. |
+| Autre serveur CalDAV | Devrait fonctionner s'il suit les RFC (découverte RFC 6764, `sync-collection`, `calendar-multiget`). Retours bienvenus dans les *issues*. |
 
 ## Construire
 
@@ -37,7 +45,10 @@ L'APK de release est pour l'instant signé avec la clé de débogage : il s'inst
 
 ## Connexion
 
-Au premier lancement : adresse du Nextcloud, puis connexion dans le navigateur (SSO compris). Nextcloud crée un mot de passe d'appli propre à l'appli, révocable dans Paramètres → Sécurité. À défaut, on peut saisir un mot de passe d'appli créé à la main.
+Au premier lancement, saisir l'adresse du serveur, puis :
+
+- **Nextcloud** : « Se connecter » ouvre la connexion dans le navigateur (SSO compris). Nextcloud crée un mot de passe d'appli propre à l'appli, révocable dans Paramètres → Sécurité. On peut aussi saisir un mot de passe d'appli créé à la main.
+- **Autre serveur CalDAV** : « Autre serveur, ou connexion par mot de passe », puis identifiant et mot de passe (ou mot de passe d'application si le serveur en propose). L'adresse peut être celle du serveur ou son adresse CalDAV complète : l'appli trouve le service par la découverte standard (`/.well-known/caldav`, RFC 6764). Le mot de passe est gardé chiffré par le Keystore du téléphone.
 
 ## Licence
 
