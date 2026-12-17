@@ -27,15 +27,16 @@ Appli Android d'agenda pour **Nextcloud et tout serveur CalDAV** (Radicale, Baï
 
 ## Construire
 
-Ce dépôt se construit avec la bibliothèque commune clonée à côté :
+La bibliothèque commune est le sous-module `core/`, figé sur un commit :
 
-```text
-Workspace/
-├── myown-android-core/
-└── myown-agenda/
+```bash
+git clone --recurse-submodules https://github.com/Pavliin/myown-agenda.git
 ```
 
-Pré-requis : JDK 17 et SDK Android (plateforme 35). Créer `local.properties` avec `sdk.dir=/chemin/vers/Android/Sdk`.
+Pour travailler aussi sur la bibliothèque, la cloner à côté : `../myown-android-core` est alors
+utilisée à la place du sous-module.
+
+Pré-requis : JDK 17 et SDK Android (plateforme 36). Créer `local.properties` avec `sdk.dir=/chemin/vers/Android/Sdk`.
 
 ```bash
 ./gradlew :app:testDebugUnitTest      # tests
@@ -51,6 +52,16 @@ Au premier lancement, saisir l'adresse du serveur, puis :
 
 - **Nextcloud** : « Se connecter » ouvre la connexion dans le navigateur (SSO compris). Nextcloud crée un mot de passe d'appli propre à l'appli, révocable dans Paramètres → Sécurité. On peut aussi saisir un mot de passe d'appli créé à la main.
 - **Autre serveur CalDAV** : « Autre serveur, ou connexion par mot de passe », puis identifiant et mot de passe (ou mot de passe d'application si le serveur en propose). L'adresse peut être celle du serveur ou son adresse CalDAV complète : l'appli trouve le service par la découverte standard (`/.well-known/caldav`, RFC 6764). Le mot de passe est gardé chiffré par le Keystore du téléphone.
+
+## Versions et installation
+
+- Notes de version : [CHANGELOG.md](CHANGELOG.md). APK signés dans les
+  [Releases](https://github.com/Pavliin/myown-agenda/releases).
+- Préparer une version : `scripts/release.sh X.Y.Z`, puis `git push origin master vX.Y.Z`.
+- Cloner avec la bibliothèque commune : `git clone --recurse-submodules` (sous-module `core/`, figé
+  sur un commit). Un clone voisin `../myown-android-core`, s'il existe, est utilisé à sa place.
+- [Politique de confidentialité](https://github.com/Pavliin/myown-android-core/blob/master/CONFIDENTIALITE.md) :
+  aucune donnée collectée.
 
 ## Licence
 

@@ -1,0 +1,26 @@
+Un agenda Android qui parle directement à votre serveur : Nextcloud, ou tout autre serveur CalDAV (Radicale, Baïkal, SOGo, Fastmail…). Pas de compte chez nous, pas de serveur intermédiaire, pas de publicité, pas de pistage.
+
+<b>Vos agendas, partout</b>
+• Vues mois (avec la liste du jour), semaine, 3 jours, jour et planning. On glisse pour changer de période.
+• Touchez le titre pour aller à une date ou à une plage de dates.
+• Agendas personnels et partagés, à afficher ou masquer ; création d'un agenda.
+• Abonnements Nextcloud (« Nouvel abonnement depuis un lien ») en lecture seule.
+
+<b>Des événements complets</b>
+• Journée entière ou horaire, sur plusieurs jours, avec lieu (ouvre la carte) et description.
+• Récurrences, avec « cet événement », « cet événement et les suivants » ou « tous ».
+• Rappels à l'heure exacte, reprogrammés après un redémarrage.
+
+<b>Vos tâches dans l'agenda</b>
+• Les tâches datées apparaissent le jour prévu, à cocher.
+• Les échéances s'annoncent les 7 jours d'avant, avec un compte à rebours.
+• Va de pair avec l'appli Tâches MyOwn.
+
+<b>Fiable</b>
+• Fonctionne hors ligne : tout est enregistré sur le téléphone, puis synchronisé.
+• Une modification faite ailleurs entre-temps est fusionnée, pas écrasée.
+
+<b>Connexion</b>
+Avec Nextcloud, la connexion se fait dans le navigateur (SSO compris) : l'appli ne voit jamais votre mot de passe. Avec un autre serveur CalDAV : identifiant et mot de passe, gardés chiffrés sur le téléphone.
+
+Logiciel libre (AGPL-3.0), conçu dans le cadre de MyOwn, un cloud personnel auto-hébergé pour la famille et les amis. Code source : https://github.com/Pavliin/myown-agenda
