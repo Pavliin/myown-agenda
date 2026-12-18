@@ -1,0 +1,2 @@
+- English interface: shown in English when the phone is not set to French.
+- Times in 12-hour format when the phone is set that way.
