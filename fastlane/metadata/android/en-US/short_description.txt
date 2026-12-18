@@ -1,0 +1,1 @@
+Calendar for Nextcloud and any CalDAV server, offline and ad-free.

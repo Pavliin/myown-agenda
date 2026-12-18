@@ -1,5 +1,8 @@
 package app.myown.agenda.ui
 
+import app.myown.core.android.util.Tr
+import app.myown.core.android.util.tr
+import app.myown.agenda.R
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -223,11 +226,11 @@ fun DayList(day: LocalDate, items: List<Occurrence>, onOpen: (Occurrence) -> Uni
         }
         val (deadlinesSoon, rest) = items.partition { it.kind == OccKind.DEADLINE && it.startDate != day }
         if (rest.isEmpty() && deadlinesSoon.isEmpty()) item {
-            Text("Rien de prévu", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+            Text(tr(R.string.nothing_planned), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
         }
         items(rest, key = { "r" + it.key }) { OccRow(it, day, onOpen, onToggleTask) }
         if (deadlinesSoon.isNotEmpty()) {
-            item { Text("Échéances à venir", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 12.dp)) }
+            item { Text(tr(R.string.upcoming_deadlines), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 12.dp)) }
             items(deadlinesSoon.filter { !it.completed }, key = { "d" + it.key }) { OccRow(it, day, onOpen, onToggleTask) }
         }
     }
@@ -237,11 +240,11 @@ fun DayList(day: LocalDate, items: List<Occurrence>, onOpen: (Occurrence) -> Uni
 fun OccRow(o: Occurrence, day: LocalDate, onOpen: (Occurrence) -> Unit, onToggleTask: (Occurrence) -> Unit) {
     val c = occColor(o)
     Row(Modifier.fillMaxWidth().clickable { onOpen(o) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.width(56.dp)) {
+        Column(Modifier.width(if (Tr.is24Hour) 56.dp else 72.dp)) {
             when {
                 o.kind == OccKind.DEADLINE && o.startDate != day -> Text(Dates.countdown(o.startDate, day), style = MaterialTheme.typography.labelMedium, color = c)
-                o.allDay || o.kind != OccKind.EVENT && o.allDay -> Text("Journée", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                o.multiDay && o.startDate != day -> Text("suite", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                o.allDay || o.kind != OccKind.EVENT && o.allDay -> Text(tr(R.string.all_day_2), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                o.multiDay && o.startDate != day -> Text(tr(R.string.cont), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> {
                     Text(Dates.time(o.start.toLocalTime()), style = MaterialTheme.typography.labelLarge)
                     if (o.kind == OccKind.EVENT && !o.multiDay) Text(Dates.time(o.end.toLocalTime()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -252,24 +255,24 @@ fun OccRow(o: Occurrence, day: LocalDate, onOpen: (Occurrence) -> Unit, onToggle
             OccKind.EVENT -> Box(Modifier.width(4.dp).height(36.dp).background(c, RoundedCornerShape(2.dp)))
             else -> Icon(
                 if (o.completed) Icons.Filled.CheckCircle else if (o.kind == OccKind.DEADLINE) Icons.Outlined.Flag else Icons.Outlined.RadioButtonUnchecked,
-                if (o.completed) "Terminée" else "À faire", Modifier.size(24.dp).clip(CircleShape).clickable { onToggleTask(o) }, tint = c,
+                if (o.completed) tr(R.string.done) else tr(R.string.to_do), Modifier.size(24.dp).clip(CircleShape).clickable { onToggleTask(o) }, tint = c,
             )
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                (if (o.kind == OccKind.DEADLINE) "Échéance : " else "") + o.title,
+                (if (o.kind == OccKind.DEADLINE) tr(R.string.due) else "") + o.title,
                 style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 textDecoration = if (o.completed || o.cancelled) TextDecoration.LineThrough else null,
                 color = if (o.completed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (o.recurring) Icon(Icons.Outlined.Repeat, "Récurrent", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (o.recurring) Icon(Icons.Outlined.Repeat, tr(R.string.recurring), Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 o.location?.let {
                     Icon(Icons.Outlined.Place, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (o.kind == OccKind.DEADLINE && o.startDate != day) Text("avant " + Dates.short(o.startDate), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (o.kind == OccKind.DEADLINE && o.startDate != day) Text(tr(R.string.before) + Dates.short(o.startDate), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -303,10 +306,10 @@ fun ScheduleView(from: LocalDate, to: LocalDate, focus: LocalDate, byDay: Map<Lo
                             Text(Dates.short(d, today), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    if (main.isEmpty() && soon.isEmpty()) Text("Rien de prévu", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
+                    if (main.isEmpty() && soon.isEmpty()) Text(tr(R.string.nothing_planned), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
                     main.forEach { OccRow(it, d, onOpen, onToggleTask) }
                     if (soon.isNotEmpty()) {
-                        Text("Échéances à venir", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+                        Text(tr(R.string.upcoming_deadlines), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
                         soon.forEach { OccRow(it, d, onOpen, onToggleTask) }
                     }
                 }

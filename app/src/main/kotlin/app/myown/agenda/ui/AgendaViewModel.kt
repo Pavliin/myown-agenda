@@ -1,5 +1,7 @@
 package app.myown.agenda.ui
 
+import app.myown.core.android.util.tr
+import app.myown.agenda.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.myown.agenda.AgendaApp
@@ -106,7 +108,7 @@ class AgendaViewModel(val app: AgendaApp) : ViewModel() {
     fun toggleTask(href: String) = viewModelScope.launch { repo.dao.get(href)?.let { repo.toggleTask(it) } }
 
     fun createTask(title: String, day: LocalDate, time: java.time.LocalTime?, deadline: Boolean) = viewModelScope.launch {
-        val list = taskList() ?: run { messages.tryEmit("Aucune liste « Tâches » : créez-la dans les réglages."); return@launch }
+        val list = taskList() ?: run { messages.tryEmit(tr(R.string.no_tasks_list_create_it_in_the_settings)); return@launch }
         repo.createTask(list, title, day, time, deadline)
     }
 

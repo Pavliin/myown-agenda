@@ -1,5 +1,8 @@
 package app.myown.agenda.ui
 
+import app.myown.core.android.util.Tr
+import app.myown.core.android.util.tr
+import app.myown.agenda.R
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -150,7 +153,7 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
 
     val title = when (mode) {
         ViewMode.MONTH -> Dates.monthTitle(anchor)
-        ViewMode.SCHEDULE -> "Planning"
+        ViewMode.SCHEDULE -> tr(R.string.schedule)
         ViewMode.DAY -> Dates.long(anchor)
         else -> {
             val s = if (mode == ViewMode.WEEK) anchor.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)) else anchor
@@ -162,7 +165,7 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
     ModalNavigationDrawer(drawerState = drawer, drawerContent = {
         ModalDrawerSheet {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-                Text("Agenda", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp))
+                Text(tr(R.string.calendar), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp))
                 ViewMode.entries.forEach { m ->
                     NavigationDrawerItem(
                         label = { Text(m.label) }, selected = mode == m,
@@ -172,19 +175,19 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
                     )
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                Text("Agendas", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp, 8.dp))
+                Text(tr(R.string.calendars), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp, 8.dp))
                 calendars.filter { it.supportsEvents }.forEach { c ->
                     Row(Modifier.fillMaxWidth().clickable { vm.setVisible(c.url, !c.visible) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(c.visible, { vm.setVisible(c.url, it) })
                         ColorDot(parseColor(c.color, MaterialTheme.colorScheme.primary))
                         Spacer(Modifier.width(12.dp))
                         Text(c.name, Modifier.weight(1f))
-                        if (c.shared) Icon(Icons.Outlined.People, "Partagé", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (c.shared) Icon(Icons.Outlined.People, tr(R.string.shared), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Text("Tâches affichées", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp))
+                Text(tr(R.string.tasks_shown), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp))
                 val todoLists = calendars.filter { it.supportsTodos }
-                if (todoLists.isEmpty()) Text("Aucune liste de tâches", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
+                if (todoLists.isEmpty()) Text(tr(R.string.no_task_list), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
                 todoLists.forEach { c ->
                     Row(Modifier.fillMaxWidth().clickable { vm.setShowTasks(c.url, !c.showTasks) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(c.showTasks, { vm.setShowTasks(c.url, it) })
@@ -194,12 +197,12 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
                     }
                 }
                 if (calendars.none { isTaskListName(it.name) && it.supportsTodos }) {
-                    TextButton(onClick = { newCalendar = true; scope.launch { drawer.close() } }, modifier = Modifier.padding(start = 8.dp)) { Text("Créer la liste « Tâches »") }
+                    TextButton(onClick = { newCalendar = true; scope.launch { drawer.close() } }, modifier = Modifier.padding(start = 8.dp)) { Text(tr(R.string.create_the_tasks_list)) }
                 }
-                NavigationDrawerItem(label = { Text("Nouvel agenda") }, icon = { Icon(Icons.Outlined.Add, null) }, selected = false,
+                NavigationDrawerItem(label = { Text(tr(R.string.new_calendar)) }, icon = { Icon(Icons.Outlined.Add, null) }, selected = false,
                     onClick = { newCalendar = false; scope.launch { drawer.close() } }, modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding))
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                NavigationDrawerItem(label = { Text("Réglages") }, icon = { Icon(Icons.Outlined.Settings, null) }, selected = false,
+                NavigationDrawerItem(label = { Text(tr(R.string.settings)) }, icon = { Icon(Icons.Outlined.Settings, null) }, selected = false,
                     onClick = { scope.launch { drawer.close() }; onSettings() }, modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding))
                 Spacer(Modifier.height(16.dp))
             }
@@ -213,13 +216,13 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
                         title = {
                             Row(Modifier.clickable { goTo = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(title, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                                Icon(Icons.Filled.ArrowDropDown, "Aller à une date")
+                                Icon(Icons.Filled.ArrowDropDown, tr(R.string.go_to_a_date))
                             }
                         },
-                        navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, "Menu") } },
+                        navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, tr(R.string.menu)) } },
                         actions = {
-                            if (sync is AgendaRepository.SyncState.Failed) Icon(Icons.Outlined.CloudOff, "Hors ligne", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            IconButton(onClick = { vm.goToday() }) { Icon(Icons.Outlined.Today, "Aujourd'hui") }
+                            if (sync is AgendaRepository.SyncState.Failed) Icon(Icons.Outlined.CloudOff, tr(R.string.offline), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            IconButton(onClick = { vm.goToday() }) { Icon(Icons.Outlined.Today, tr(R.string.today)) }
                             Box {
                                 TextButton(onClick = { modeMenu = true }) { Text(mode.label) }
                                 DropdownMenu(modeMenu, { modeMenu = false }) {
@@ -234,14 +237,14 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
             floatingActionButton = {
                 Column(horizontalAlignment = Alignment.End) {
                     if (calendars.any { it.showTasks && it.writable && it.supportsTodos }) {
-                        SmallFloatingActionButton(onClick = { newTask = true }) { Icon(Icons.Outlined.TaskAlt, "Nouvelle tâche") }
+                        SmallFloatingActionButton(onClick = { newTask = true }) { Icon(Icons.Outlined.TaskAlt, tr(R.string.new_task)) }
                         Spacer(Modifier.height(12.dp))
                     }
                     FloatingActionButton(onClick = {
                         val day = if (mode == ViewMode.MONTH) selected else anchor
                         val t = if (day == LocalDate.now()) LocalTime.now().plusHours(1).withMinute(0) else LocalTime.of(9, 0)
                         onEdit(null, null, day.atTime(t))
-                    }) { Icon(Icons.Filled.Add, "Nouvel événement") }
+                    }) { Icon(Icons.Filled.Add, tr(R.string.new_event)) }
                 }
             },
             snackbarHost = { SnackbarHost(snackbar) },
@@ -309,19 +312,19 @@ fun OccurrenceSheet(vm: AgendaViewModel, occ: Occurrence, onDismiss: () -> Unit,
                 }
             }
             Spacer(Modifier.height(16.dp))
-            if (occ.kind == OccKind.DEADLINE) Info(Icons.Outlined.Flag, "À faire avant cette date · " + Dates.countdown(occ.startDate))
-            comp?.rrule?.let { Info(Icons.Outlined.Repeat, RRuleText.describe(it)) }
+            if (occ.kind == OccKind.DEADLINE) Info(Icons.Outlined.Flag, tr(R.string.to_do_before_this_date) + Dates.countdown(occ.startDate))
+            comp?.rrule?.let { Info(Icons.Outlined.Repeat, RRuleText.describe(it, Tr.french)) }
             occ.location?.let { loc ->
                 Info(Icons.Outlined.Place, loc) {
                     try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(loc)))) } catch (_: ActivityNotFoundException) {}
                 }
             }
-            cal?.let { Info(Icons.Outlined.Event, it.name + (it.owner?.takeIf { _ -> it.shared }?.let { o -> " · partagé par $o" } ?: "")) }
+            cal?.let { Info(Icons.Outlined.Event, it.name + (it.owner?.takeIf { _ -> it.shared }?.let { o -> tr(R.string.shared_by_x, o) } ?: "")) }
             comp?.alarms?.takeIf { it.isNotEmpty() }?.let { al -> Info(Icons.Outlined.Alarm, al.joinToString(", ") { describeAlarm(it.trigger) }) }
             comp?.props("ATTENDEE")?.takeIf { it.isNotEmpty() }?.let { atts ->
                 Info(Icons.Outlined.People, atts.joinToString("\n") { a ->
                     val name = a.param("CN")?.trim('"') ?: a.value.removePrefix("mailto:").removePrefix("MAILTO:")
-                    val st = when (a.param("PARTSTAT")?.uppercase()) { "ACCEPTED" -> "accepté"; "DECLINED" -> "refusé"; "TENTATIVE" -> "peut-être"; else -> "en attente" }
+                    val st = when (a.param("PARTSTAT")?.uppercase()) { "ACCEPTED" -> tr(R.string.accepted); "DECLINED" -> tr(R.string.declined); "TENTATIVE" -> tr(R.string.maybe); else -> tr(R.string.pending) }
                     "$name ($st)"
                 })
             }
@@ -329,26 +332,26 @@ fun OccurrenceSheet(vm: AgendaViewModel, occ: Occurrence, onDismiss: () -> Unit,
             Spacer(Modifier.height(16.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (occ.kind == OccKind.EVENT && writable) {
-                    FilledTonalButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Modifier") }
+                    FilledTonalButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.edit)) }
                     OutlinedButton(onClick = { if (occ.recurring) askScope = true else scope.launch { obj?.let { vm.repo.deleteEvent(it, occ, Scope.ALL) }; onDismiss() } }) {
-                        Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Supprimer")
+                        Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.delete))
                     }
                 }
                 if (occ.kind != OccKind.EVENT) {
                     if (writable) FilledTonalButton(onClick = { vm.toggleTask(occ.href); onDismiss() }) {
-                        Icon(Icons.Outlined.CheckCircle, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(if (occ.completed) "Rouvrir" else "Terminer")
+                        Icon(Icons.Outlined.CheckCircle, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(if (occ.completed) tr(R.string.reopen) else tr(R.string.complete))
                     }
                     // L'appli Tâches ouvre la même tâche (même objet CalDAV).
                     val open = remember { context.packageManager.getLaunchIntentForPackage("app.myown.taches") }
                     if (open != null) OutlinedButton(onClick = {
                         context.startActivity(Intent(open).putExtra("task", occ.href)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-                    }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Ouvrir dans Tâches") }
+                    }) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.open_in_tasks)) }
                 }
             }
         }
     }
-    if (askScope) ScopeDialog("Supprimer", onDismiss = { askScope = false }) { s ->
+    if (askScope) ScopeDialog(tr(R.string.delete), onDismiss = { askScope = false }) { s ->
         askScope = false
         scope.launch { obj?.let { vm.repo.deleteEvent(it, occ, s) }; onDismiss() }
     }
@@ -357,20 +360,20 @@ fun OccurrenceSheet(vm: AgendaViewModel, occ: Occurrence, onDismiss: () -> Unit,
 fun describeAlarm(d: java.time.Duration): String {
     val m = -d.toMinutes()
     return when {
-        m == 0L -> "à l'heure"
-        m < 0 -> "${-m} min après"
-        m % 1440 == 0L -> if (m == 1440L) "la veille" else "${m / 1440} jours avant"
-        m % 60 == 0L -> "${m / 60} h avant"
-        else -> "$m min avant"
+        m == 0L -> tr(R.string.at_the_time)
+        m < 0 -> tr(R.string.x_min_after, -m)
+        m % 1440 == 0L -> if (m == 1440L) tr(R.string.the_day_before) else tr(R.string.x_days_before, m / 1440)
+        m % 60 == 0L -> tr(R.string.x_h_before, m / 60)
+        else -> tr(R.string.x_min_before, m)
     }
 }
 
 fun whenText(o: Occurrence): String = when {
-    o.kind == OccKind.DEADLINE -> "Échéance " + Dates.relativeDay(o.startDate).lowercase() + if (!o.allDay) " à " + Dates.time(o.start.toLocalTime()) else ""
+    o.kind == OccKind.DEADLINE -> tr(R.string.due_2) + Dates.relativeDay(o.startDate).lowercase() + if (!o.allDay) tr(R.string.at) + Dates.time(o.start.toLocalTime()) else ""
     o.kind == OccKind.TASK -> Dates.long(o.startDate) + if (!o.allDay) " · " + Dates.time(o.start.toLocalTime()) else ""
-    o.allDay && !o.multiDay -> Dates.long(o.startDate) + " · journée entière"
-    o.allDay -> "Du ${Dates.short(o.startDate)} au ${Dates.short(o.endDate)}"
-    o.multiDay -> "Du ${Dates.short(o.startDate)} ${Dates.time(o.start.toLocalTime())} au ${Dates.short(o.endDate)} ${Dates.time(o.end.toLocalTime())}"
+    o.allDay && !o.multiDay -> Dates.long(o.startDate) + tr(R.string.all_day_3)
+    o.allDay -> tr(R.string.from_x_to_x, Dates.short(o.startDate), Dates.short(o.endDate))
+    o.multiDay -> tr(R.string.from_x_x_to_x_x, Dates.short(o.startDate), Dates.time(o.start.toLocalTime()), Dates.short(o.endDate), Dates.time(o.end.toLocalTime()))
     else -> Dates.long(o.startDate) + " · " + Dates.time(o.start.toLocalTime()) + " – " + Dates.time(o.end.toLocalTime())
 }
 
@@ -387,9 +390,9 @@ private fun Info(icon: androidx.compose.ui.graphics.vector.ImageVector, text: St
 fun ScopeDialog(action: String, onDismiss: () -> Unit, onPick: (Scope) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("$action l'événement récurrent") },
+        title = { Text(tr(R.string.x_the_recurring_event, action)) },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) } },
         text = {
             Column {
                 Scope.entries.forEach { s ->
@@ -411,24 +414,24 @@ fun NewTaskSheet(day: LocalDate, onDismiss: () -> Unit, onCreate: (String, Local
     val focus = remember { FocusRequester() }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding()) {
-            Text("Nouvelle tâche", style = MaterialTheme.typography.titleLarge)
+            Text(tr(R.string.new_task), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(12.dp))
-            OutlinedTextField(title, { title = it }, placeholder = { Text("Titre") }, singleLine = true, modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            OutlinedTextField(title, { title = it }, placeholder = { Text(tr(R.string.title)) }, singleLine = true, modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
             Spacer(Modifier.height(12.dp))
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                SegmentedButton(!deadline, { deadline = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Le jour") }
-                SegmentedButton(deadline, { deadline = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Avant le") }
+                SegmentedButton(!deadline, { deadline = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text(tr(R.string.on_the_day)) }
+                SegmentedButton(deadline, { deadline = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text(tr(R.string.due_by)) }
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                 TextButton(onClick = { pick = "d" }) { Text(Dates.long(date)) }
-                TextButton(onClick = { pick = "t" }) { Text(time?.let { Dates.time(it) } ?: "Ajouter une heure") }
+                TextButton(onClick = { pick = "t" }) { Text(time?.let { Dates.time(it) } ?: tr(R.string.add_a_time)) }
             }
-            Text(if (deadline) "Visible dès maintenant dans Tâches, échéance marquée d'un drapeau dans l'agenda." else "À faire ce jour-là.",
+            Text(if (deadline) tr(R.string.visible_right_away_in_tasks_deadline_fla) else tr(R.string.to_do_on_that_day),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text("Annuler") }
-                TextButton(enabled = title.isNotBlank(), onClick = { onCreate(title.trim(), date, time, deadline); onDismiss() }) { Text("Créer") }
+                TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) }
+                TextButton(enabled = title.isNotBlank(), onClick = { onCreate(title.trim(), date, time, deadline); onDismiss() }) { Text(tr(R.string.create)) }
             }
         }
     }
@@ -442,16 +445,16 @@ fun NewTaskSheet(day: LocalDate, onDismiss: () -> Unit, onCreate: (String, Local
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NewCalendarDialog(tasks: Boolean, onDismiss: () -> Unit, onCreate: (String, String) -> Unit) {
-    var name by remember { mutableStateOf(if (tasks) "Tâches" else "") }
+    var name by remember { mutableStateOf(if (tasks) tr(R.string.tasks) else "") }
     var color by remember { mutableStateOf(CalendarPalette.first()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (tasks) "Nouvelle liste de tâches" else "Nouvel agenda") },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name.trim(), color); onDismiss() }) { Text("Créer") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+        title = { Text(if (tasks) tr(R.string.new_task_list) else tr(R.string.new_calendar)) },
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name.trim(), color); onDismiss() }) { Text(tr(R.string.create)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) } },
         text = {
             Column {
-                OutlinedTextField(name, { name = it }, label = { Text("Nom") }, singleLine = true)
+                OutlinedTextField(name, { name = it }, label = { Text(tr(R.string.name)) }, singleLine = true)
                 FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     CalendarPalette.forEach { c ->
                         IconButton(onClick = { color = c }, modifier = Modifier.size(36.dp)) { ColorDot(parseColor(c, MaterialTheme.colorScheme.primary), if (c == color) 30.dp else 22.dp) }
@@ -478,15 +481,15 @@ private fun GoToDialog(initial: LocalDate, onDismiss: () -> Unit, onDate: (Local
             TextButton(enabled = ok, onClick = {
                 if (tab == 0) single.selectedDateMillis?.let { onDate(it.date()) }
                 else range.selectedStartDateMillis?.let { a -> onRange(a.date(), (range.selectedEndDateMillis ?: a).date()) }
-            }) { Text("Aller") }
+            }) { Text(tr(R.string.go)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) } },
     ) {
         // Le contenu du dialogue est posé dans une Box : il faut notre propre colonne.
         Column {
             TabRow(selectedTabIndex = tab) {
-                Tab(tab == 0, { tab = 0 }, text = { Text("Date") })
-                Tab(tab == 1, { tab = 1 }, text = { Text("Plage") })
+                Tab(tab == 0, { tab = 0 }, text = { Text(tr(R.string.date)) })
+                Tab(tab == 1, { tab = 1 }, text = { Text(tr(R.string.range)) })
             }
             if (tab == 0) DatePicker(single)
             else DateRangePicker(range, modifier = Modifier.weight(1f, fill = false))

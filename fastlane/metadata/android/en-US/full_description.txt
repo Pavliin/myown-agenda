@@ -1,0 +1,28 @@
+An Android calendar that talks directly to your server: Nextcloud, or any other CalDAV server (Radicale, Baïkal, SOGo, Fastmail…). No account with us, no middleman server, no ads, no tracking.
+
+<b>Your calendars, everywhere</b>
+• Month (with the day's list), week, 3-day, day and schedule views. Swipe to change period.
+• Tap the title to jump to a date or a date range.
+• Personal and shared calendars, shown or hidden; create a calendar.
+• Nextcloud subscriptions ("New subscription from link"), read-only.
+
+<b>Complete events</b>
+• All-day or timed, over several days, with location (opens the map) and description.
+• Recurrences, with "this event", "this and following events" or "all events".
+• Reminders at the exact time, rescheduled after a reboot.
+
+<b>Your tasks in the calendar</b>
+• Dated tasks appear on their day, ready to tick.
+• Deadlines show up 7 days ahead, with a countdown.
+• Works hand in hand with the MyOwn Tasks app.
+
+<b>Reliable</b>
+• Works offline: everything is saved on the phone, then synced.
+• A change made elsewhere in the meantime is merged, not overwritten.
+
+<b>Sign-in</b>
+With Nextcloud, you sign in through the browser (SSO included): the app never sees your password. With another CalDAV server: username and password, stored encrypted on the phone.
+
+The interface is in English, or in French when the phone is set to French.
+
+Free software (AGPL-3.0), built as part of MyOwn, a self-hosted personal cloud for family and friends. Source code: https://github.com/Pavliin/myown-agenda

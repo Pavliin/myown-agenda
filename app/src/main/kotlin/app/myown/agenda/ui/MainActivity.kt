@@ -1,5 +1,7 @@
 package app.myown.agenda.ui
 
+import app.myown.core.android.util.tr
+import app.myown.agenda.R
 import android.Manifest
 import android.net.Uri
 import android.os.Build
@@ -53,7 +55,7 @@ class MainActivity : ComponentActivity() {
             MyOwnTheme(app.uiPrefs) {
                 val account by app.store.current.collectAsState()
                 if (account == null) {
-                    LoginScreen("Agenda", Icons.Outlined.Event, app.store, app.userAgent, otherServers = "CalDAV")
+                    LoginScreen(tr(R.string.calendar), Icons.Outlined.Event, app.store, app.userAgent, otherServers = "CalDAV")
                 } else {
                     LaunchedEffect(account) { if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS); app.repository.requestSync(); app.repository.schedulePeriodic() }
                     AppNav(app)
@@ -112,32 +114,32 @@ private fun AgendaSettings(app: AgendaApp, vm: AgendaViewModel) {
     val duration by app.prefs.defaultDuration.collectAsState()
     val reminder by app.prefs.defaultReminder.collectAsState()
     var menu by remember { mutableStateOf<String?>(null) }
-    SectionHeader("Agenda")
+    SectionHeader(tr(R.string.calendar))
     Box {
         ListItem(
-            headlineContent = { Text("Agenda par défaut") },
-            supportingContent = { Text(calendars.firstOrNull { it.url == defaultCal }?.name ?: "Automatique") },
+            headlineContent = { Text(tr(R.string.default_calendar)) },
+            supportingContent = { Text(calendars.firstOrNull { it.url == defaultCal }?.name ?: tr(R.string.automatic)) },
             modifier = Modifier.clickable { menu = "cal" },
         )
         DropdownMenu(menu == "cal", { menu = null }) {
-            DropdownMenuItem(text = { Text("Automatique") }, onClick = { app.prefs.setDefaultCalendar(null); menu = null })
+            DropdownMenuItem(text = { Text(tr(R.string.automatic)) }, onClick = { app.prefs.setDefaultCalendar(null); menu = null })
             calendars.filter { it.writable && it.supportsEvents }.forEach { c ->
                 DropdownMenuItem(text = { Text(c.name) }, onClick = { app.prefs.setDefaultCalendar(c.url); menu = null })
             }
         }
     }
     Box {
-        ListItem(headlineContent = { Text("Durée par défaut") }, supportingContent = { Text(if (duration < 60) "$duration minutes" else "${duration / 60} h" + if (duration % 60 != 0) " ${duration % 60}" else "") },
+        ListItem(headlineContent = { Text(tr(R.string.default_duration)) }, supportingContent = { Text(if (duration < 60) "$duration minutes" else "${duration / 60} h" + if (duration % 60 != 0) " ${duration % 60}" else "") },
             modifier = Modifier.clickable { menu = "dur" })
         DropdownMenu(menu == "dur", { menu = null }) {
-            listOf(15, 30, 45, 60, 90, 120).forEach { m -> DropdownMenuItem(text = { Text("$m minutes") }, onClick = { app.prefs.setDefaultDuration(m); menu = null }) }
+            listOf(15, 30, 45, 60, 90, 120).forEach { m -> DropdownMenuItem(text = { Text(tr(R.string.x_minutes, m)) }, onClick = { app.prefs.setDefaultDuration(m); menu = null }) }
         }
     }
     Box {
-        ListItem(headlineContent = { Text("Rappel par défaut") }, supportingContent = { Text(reminder?.let { alarmLabel(it, false) } ?: "Aucun") },
+        ListItem(headlineContent = { Text(tr(R.string.default_reminder)) }, supportingContent = { Text(reminder?.let { alarmLabel(it, false) } ?: tr(R.string.none)) },
             modifier = Modifier.clickable { menu = "rem" })
         DropdownMenu(menu == "rem", { menu = null }) {
-            DropdownMenuItem(text = { Text("Aucun") }, onClick = { app.prefs.setDefaultReminder(null); menu = null })
+            DropdownMenuItem(text = { Text(tr(R.string.none)) }, onClick = { app.prefs.setDefaultReminder(null); menu = null })
             listOf(0, 5, 10, 15, 30, 60).forEach { m -> DropdownMenuItem(text = { Text(alarmLabel(m, false)) }, onClick = { app.prefs.setDefaultReminder(m); menu = null }) }
         }
     }

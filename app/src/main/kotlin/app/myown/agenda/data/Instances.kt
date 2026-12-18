@@ -1,5 +1,7 @@
 package app.myown.agenda.data
 
+import app.myown.core.android.util.tr
+import app.myown.agenda.R
 import app.myown.core.ical.ICalComponent
 import app.myown.core.ical.ICalDate
 import app.myown.core.ical.ICalParser
@@ -113,7 +115,7 @@ class InstanceExpander(private val zone: ZoneId = ZoneId.systemDefault()) {
         val d = if (dur.isZero && s.isAllDay) Duration.ofDays(1) else dur
         return Occurrence(
             key = o.href + "@" + ls, href = o.href, calendarUrl = o.calendarUrl, kind = OccKind.EVENT,
-            title = c.summary ?: "(sans titre)", location = c.location,
+            title = c.summary ?: tr(R.string.untitled), location = c.location,
             start = ls, end = ls.plus(d), allDay = s.isAllDay, color = c.value("COLOR")?.takeIf { it.startsWith("#") } ?: cal.color,
             recurring = recurring, originalStart = rid, cancelled = c.value("STATUS").equals("CANCELLED", true),
         )

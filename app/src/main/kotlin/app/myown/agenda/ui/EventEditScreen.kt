@@ -1,5 +1,7 @@
 package app.myown.agenda.ui
 
+import app.myown.core.android.util.tr
+import app.myown.agenda.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -151,7 +153,7 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
         scope.launch {
             val o = occ
             vm.repo.saveEvent(existing, url, o, sc) { c ->
-                c.summary = d.title.trim().ifEmpty { "(sans titre)" }
+                c.summary = d.title.trim().ifEmpty { tr(R.string.untitled) }
                 val oldStart = c.dtStart
                 // « Tous les événements » depuis une occurrence : on applique le décalage à la
                 // série (sinon toute la série partirait de la date de cette occurrence).
@@ -187,15 +189,15 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text(if (href == null) "Nouvel événement" else "Modifier") },
-            navigationIcon = { IconButton(onClick = { if (draft != original && href != null) confirmDiscard = true else onClose() }) { Icon(Icons.Filled.Close, "Fermer") } },
-            actions = { TextButton(enabled = loaded && draft.calendarUrl != null, onClick = { trySave() }) { Text("Enregistrer") } },
+            title = { Text(if (href == null) tr(R.string.new_event) else tr(R.string.edit)) },
+            navigationIcon = { IconButton(onClick = { if (draft != original && href != null) confirmDiscard = true else onClose() }) { Icon(Icons.Filled.Close, tr(R.string.close)) } },
+            actions = { TextButton(enabled = loaded && draft.calendarUrl != null, onClick = { trySave() }) { Text(tr(R.string.save)) } },
         )
     }) { pad ->
         if (!loaded) return@Scaffold
         Column(Modifier.padding(pad).fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
             TextField(
-                draft.title, { draft = draft.copy(title = it) }, placeholder = { Text("Titre", fontSize = 22.sp) },
+                draft.title, { draft = draft.copy(title = it) }, placeholder = { Text(tr(R.string.title), fontSize = 22.sp) },
                 textStyle = MaterialTheme.typography.headlineSmall, modifier = Modifier.fillMaxWidth().padding(start = 40.dp).focusRequester(focus),
                 colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -204,7 +206,7 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
             Row(Modifier.fillMaxWidth().clickable { draft = draft.copy(allDay = !draft.allDay) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Schedule, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(24.dp))
-                Text("Toute la journée", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Text(tr(R.string.all_day), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 Switch(draft.allDay, { draft = draft.copy(allDay = it) })
             }
             DateTimeRow(draft.start, draft.allDay, onDate = { pick = "sd" }, onTime = { pick = "st" })
@@ -212,7 +214,7 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
             HorizontalDivider()
             val canRecur = occ?.originalStart == null || existing == null
             Line(Icons.Outlined.Repeat, describeRule(draft.rule), enabled = canRecur) { pick = "rr" }
-            if (!canRecur) Text("La récurrence se modifie sur « Tous les événements ».", style = MaterialTheme.typography.bodySmall,
+            if (!canRecur) Text(tr(R.string.the_recurrence_is_changed_on_all_events), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 64.dp, bottom = 8.dp))
             HorizontalDivider()
             Box {
@@ -220,7 +222,7 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
                 Row(Modifier.fillMaxWidth().clickable(enabled = existing == null || occ?.originalStart == null) { calMenu = true }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) { ColorDot(parseColor(cal?.color, MaterialTheme.colorScheme.primary), 14.dp) }
                     Spacer(Modifier.width(24.dp))
-                    Text(cal?.name ?: "Choisir un agenda", style = MaterialTheme.typography.bodyLarge)
+                    Text(cal?.name ?: tr(R.string.choose_a_calendar), style = MaterialTheme.typography.bodyLarge)
                 }
                 DropdownMenu(calMenu, { calMenu = false }) {
                     writable.forEach { c ->
@@ -230,18 +232,18 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
                 }
             }
             HorizontalDivider()
-            Field(Icons.Outlined.Place, draft.location, "Lieu") { draft = draft.copy(location = it) }
+            Field(Icons.Outlined.Place, draft.location, tr(R.string.location)) { draft = draft.copy(location = it) }
             HorizontalDivider()
             draft.alarms.sorted().forEach { m ->
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Alarm, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(24.dp))
                     Text(alarmLabel(m, draft.allDay), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    IconButton(onClick = { draft = draft.copy(alarms = draft.alarms - m) }) { Icon(Icons.Filled.Close, "Retirer") }
+                    IconButton(onClick = { draft = draft.copy(alarms = draft.alarms - m) }) { Icon(Icons.Filled.Close, tr(R.string.remove)) }
                 }
             }
             Box {
-                Line(Icons.Outlined.Alarm, "Ajouter un rappel", muted = true, showIcon = draft.alarms.isEmpty()) { alarmMenu = true }
+                Line(Icons.Outlined.Alarm, tr(R.string.add_a_reminder), muted = true, showIcon = draft.alarms.isEmpty()) { alarmMenu = true }
                 DropdownMenu(alarmMenu, { alarmMenu = false }) {
                     ALARM_CHOICES.filter { it !in draft.alarms }.forEach { m ->
                         DropdownMenuItem(text = { Text(alarmLabel(m, draft.allDay)) }, onClick = { draft = draft.copy(alarms = draft.alarms + m); alarmMenu = false })
@@ -249,7 +251,7 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
                 }
             }
             HorizontalDivider()
-            Field(Icons.AutoMirrored.Outlined.Notes, draft.notes, "Description", singleLine = false) { draft = draft.copy(notes = it) }
+            Field(Icons.AutoMirrored.Outlined.Notes, draft.notes, tr(R.string.description), singleLine = false) { draft = draft.copy(notes = it) }
             Spacer(Modifier.padding(48.dp))
         }
     }
@@ -272,22 +274,22 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
         }
         "rr" -> RecurrenceDialog(draft.rule, draft.start.toLocalDate(), { pick = null }) { draft = draft.copy(rule = it); pick = null }
     }
-    if (askScope) ScopeDialog("Modifier", onDismiss = { askScope = false }) { askScope = false; save(it) }
+    if (askScope) ScopeDialog(tr(R.string.edit), onDismiss = { askScope = false }) { askScope = false; save(it) }
     if (confirmDiscard) AlertDialog(
         onDismissRequest = { confirmDiscard = false },
-        title = { Text("Abandonner les modifications ?") },
-        confirmButton = { TextButton(onClick = { confirmDiscard = false; onClose() }) { Text("Abandonner") } },
-        dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Continuer") } },
+        title = { Text(tr(R.string.discard_changes)) },
+        confirmButton = { TextButton(onClick = { confirmDiscard = false; onClose() }) { Text(tr(R.string.discard)) } },
+        dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(tr(R.string.keep_editing)) } },
     )
 }
 
 fun alarmLabel(m: Int, allDay: Boolean): String = when {
-    allDay && m == 0 -> "Le jour même à 9:00"
-    allDay && m == 1440 -> "La veille à 9:00"
-    m == 0 -> "Au début"
-    m < 60 -> "$m minutes avant"
-    m % 1440 == 0 -> "${m / 1440} jours avant"
-    else -> "${m / 60} h avant"
+    allDay && m == 0 -> tr(R.string.on_the_day_at_9_00)
+    allDay && m == 1440 -> tr(R.string.the_day_before_at_9_00)
+    m == 0 -> tr(R.string.at_start)
+    m < 60 -> tr(R.string.x_minutes_before, m)
+    m % 1440 == 0 -> tr(R.string.x_days_before, m / 1440)
+    else -> tr(R.string.x_h_before, m / 60)
 }
 
 @Composable

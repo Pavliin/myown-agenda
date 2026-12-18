@@ -1,0 +1,6 @@
+First public release.
+
+- Month, week, 3-day, day and schedule views, with quick jump to a date or a range.
+- Nextcloud or any CalDAV server; shared calendars and subscriptions.
+- Recurrences, reminders at the exact time, tasks and deadlines shown in the calendar.
+- Works offline, merges concurrent changes.

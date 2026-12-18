@@ -1,5 +1,7 @@
 package app.myown.agenda
 
+import app.myown.core.android.util.Tr
+import app.myown.core.android.util.tr
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -30,7 +32,8 @@ class AgendaApp : Application(), ReminderHost {
 
     override fun onCreate() {
         super.onCreate()
-        Reminders.ensureChannel(this, "Rappels d'événements")
+        Tr.init(this)
+        Reminders.ensureChannel(this, tr(R.string.event_reminders))
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) { if (store.current.value != null) repository.requestSync() }
         })
@@ -42,7 +45,10 @@ class AgendaApp : Application(), ReminderHost {
     override fun launchIntent(context: Context, deepLink: String?): Intent = Intent(context, MainActivity::class.java)
 }
 
-enum class ViewMode(val label: String, val days: Int) { SCHEDULE("Planning", 0), DAY("Jour", 1), THREE_DAYS("3 jours", 3), WEEK("Semaine", 7), MONTH("Mois", 0) }
+enum class ViewMode(private val labelRes: Int, val days: Int) {
+    SCHEDULE(R.string.schedule, 0), DAY(R.string.day, 1), THREE_DAYS(R.string.n3_days, 3), WEEK(R.string.week, 7), MONTH(R.string.month, 0);
+    val label: String get() = tr(labelRes)
+}
 
 class AgendaPrefs(context: Context) {
     private val p = context.getSharedPreferences("agenda", Context.MODE_PRIVATE)

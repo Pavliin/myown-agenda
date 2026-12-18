@@ -1,5 +1,7 @@
 package app.myown.agenda.data
 
+import app.myown.core.android.util.tr
+import app.myown.agenda.R
 import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -47,7 +49,10 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /** Portée d'une modification sur un événement récurrent. */
-enum class Scope(val label: String) { THIS("Cet événement"), FOLLOWING("Cet événement et les suivants"), ALL("Tous les événements") }
+enum class Scope(private val labelRes: Int) {
+    THIS(R.string.this_event), FOLLOWING(R.string.this_and_following_events), ALL(R.string.all_events);
+    val label: String get() = tr(labelRes)
+}
 
 class AgendaRepository(private val context: Context, db: AgendaDb, private val store: AccountStore) {
     val dao = db.dao()
@@ -316,7 +321,7 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
             comp.alarms.forEachIndexed { i, a ->
                 val base = if (a.relatedToEnd) occ.end else occ.start
                 val at = a.absolute?.epochMillis(zone) ?: (if (occ.allDay) base.toLocalDate().atTime(9, 0) else base).plus(a.trigger).atZone(zone).toInstant().toEpochMilli()
-                val whenText = if (occ.allDay) "Toute la journée" else app.myown.core.android.util.Dates.time(occ.start.toLocalTime())
+                val whenText = if (occ.allDay) tr(R.string.all_day) else app.myown.core.android.util.Dates.time(occ.start.toLocalTime())
                 list += Reminders.Reminder("${occ.key}#$i", at, occ.title, whenText + (occ.location?.let { " · $it" } ?: ""), occ.href)
             }
         }
