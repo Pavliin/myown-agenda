@@ -98,4 +98,8 @@
     <string name="at_the_end">À la fin</string>
     <string name="x_min_before_the_end">%1$s min avant la fin</string>
     <string name="x_min_after_the_end">%1$s min après la fin</string>
+    <string name="change_refused_x">Le serveur a refusé la modification de « %1$s ». Elle n\'existe que sur ce téléphone.</string>
+    <string name="deletion_refused_x">Le serveur a refusé de supprimer « %1$s ».</string>
+    <string name="back_to_the_server_version">Revenir à la version du serveur</string>
+    <string name="retry">Réessayer</string>
 </resources>

@@ -42,9 +42,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true; buildConfig = true }
+    testOptions { unitTests.isIncludeAndroidResources = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 kotlin { jvmToolchain(17) }
+// Les tests tournent sur la version de débogage ; la version publiée est vérifiée par sa construction.
+androidComponents { beforeVariants(selector().withBuildType("release")) { it.enableUnitTest = false } }
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 dependencies {
@@ -58,4 +61,11 @@ dependencies {
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
+    // Android simulé sur la machine de build : base locale, rappels, écrans, sans téléphone.
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.work:work-testing:2.10.0")
+    testImplementation(platform(libs.compose.bom))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

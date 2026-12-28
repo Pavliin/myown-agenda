@@ -1,5 +1,6 @@
 package app.myown.agenda
 
+import app.myown.agenda.ui.hourLabel
 import app.myown.agenda.data.CalObject
 import app.myown.agenda.data.CalendarEntity
 import app.myown.agenda.data.InstanceExpander
@@ -12,6 +13,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.Locale
 
 class InstancesTest {
     private val zone = ZoneId.of("Europe/Paris")
@@ -61,5 +63,13 @@ class InstancesTest {
         val c = base.copy(key = "c", start = LocalDateTime.of(2026, 12, 16, 12, 0), end = LocalDateTime.of(2026, 12, 16, 13, 0))
         val laid = layoutColumns(listOf(base, b, c)).associate { it.first.key to (it.second to it.third) }
         assertEquals(0 to 2, laid[base.key]); assertEquals(1 to 2, laid["b"]); assertEquals(0 to 1, laid["c"])
+    }
+
+    @Test fun hourColumnFollowsThePhoneFormat() {
+        assertEquals("09:00", hourLabel(9, h24 = true, Locale.FRENCH))
+        assertEquals("13:00", hourLabel(13, h24 = true, Locale.FRENCH))
+        assertEquals("9 AM", hourLabel(9, h24 = false, Locale.ENGLISH))
+        assertEquals("12 PM", hourLabel(12, h24 = false, Locale.ENGLISH))
+        assertEquals("1 PM", hourLabel(13, h24 = false, Locale.ENGLISH))
     }
 }

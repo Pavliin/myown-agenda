@@ -62,6 +62,11 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
         data class Failed(val message: String) : SyncState()
     }
 
+    private companion object {
+        /** Réponses qui ne changeront pas en réessayant : droits, adresse disparue, contenu refusé, quota. */
+        val REFUSED = setOf(400, 403, 404, 405, 409, 413, 415, 422, 507)
+    }
+
     private val _state = MutableStateFlow<SyncState>(SyncState.Idle)
     val state: StateFlow<SyncState> = _state
     val calendars = dao.observeCalendars()
@@ -147,6 +152,18 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
 
     suspend fun restore(o: CalObject) { dao.upsert(o.copy(pending = Pending.UPSERT)); changedLocally() }
 
+    /** Renvoie au serveur une modification qu'il a refusée. */
+    suspend fun retryRefused(o: CalObject) { dao.upsert(o.copy(pending = Pending.retried(o.pending))); requestSync() }
+
+    /** Abandonne une modification refusée : retour à la version du serveur. */
+    suspend fun discardRefused(o: CalObject) {
+        val server = o.baseIcs?.let { CalObject.from(o.href, o.calendarUrl, o.etag, it, it, Pending.NONE) }
+        if (server != null) dao.upsert(server) else dao.delete(o.href)
+        // L'objet a pu changer sur le serveur entre-temps : la prochaine synchro relit tout l'agenda.
+        resetToken(o.calendarUrl)
+        changedLocally()
+    }
+
     /** Après chaque écriture locale : les rappels suivent tout de suite, même sans réseau. */
     private suspend fun changedLocally() {
         scheduleReminders()
@@ -220,7 +237,7 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
         dao.calendars().firstOrNull { it.url == url }?.let { dao.upsertCalendar(it.copy(syncToken = null)) }
     }
 
-    private suspend fun push(cal: CalDavClient) {
+    internal suspend fun push(cal: CalDavClient) {
         for (o in dao.pending()) {
             try {
                 if (o.pending == Pending.DELETE) {
@@ -245,7 +262,9 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
                 if (current != null && current.ics == o.ics) dao.upsert(current.copy(etag = etag ?: current.etag, baseIcs = o.ics, pending = Pending.NONE))
             } catch (e: DavException) {
                 if (e.code == 401) throw e
-                if (e.code == 403 || e.code == 404) dao.upsert(o.copy(pending = Pending.NONE))
+                // Refus définitif : on le garde et on le montre, sans toucher à une modification faite entre-temps.
+                if (e.code in REFUSED) dao.get(o.href)?.takeIf { it.pending == o.pending && it.ics == o.ics }
+                    ?.let { dao.upsert(it.copy(pending = Pending.refused(it.pending))) }
             }
         }
     }

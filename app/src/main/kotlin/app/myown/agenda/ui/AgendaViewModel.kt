@@ -40,6 +40,11 @@ class AgendaViewModel(val app: AgendaApp) : ViewModel() {
 
     val calendars: StateFlow<List<CalendarEntity>> = repo.calendars.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Modifications refusées par le serveur, à réessayer ou à abandonner. */
+    val refused: StateFlow<List<CalObject>> = repo.dao.observeRefused().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    fun retryRefused(o: CalObject) = viewModelScope.launch { repo.retryRefused(o) }
+    fun discardRefused(o: CalObject) = viewModelScope.launch { repo.discardRefused(o) }
+
     /** Période chargée pour la vue courante (un peu plus large pour glisser sans attente). */
     fun window(mode: ViewMode, anchor: LocalDate): Pair<LocalDate, LocalDate> = when (mode) {
         ViewMode.MONTH -> {

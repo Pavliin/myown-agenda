@@ -72,8 +72,10 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 
 @Composable
 fun occColor(o: Occurrence): Color = parseColor(o.color, MaterialTheme.colorScheme.primary)
@@ -324,6 +326,10 @@ private const val PAGES = 4000
 private const val START = PAGES / 2
 private val HOUR = 56.dp
 
+/** Heure pleine dans la marge : « 13:00 », ou « 1 PM » au format 12 h (les minutes ne tiendraient pas). */
+internal fun hourLabel(hour: Int, h24: Boolean, locale: Locale): String =
+    LocalTime.of(hour, 0).format(DateTimeFormatter.ofPattern(if (h24) "HH:mm" else "h a", locale))
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TimelineView(
@@ -350,6 +356,8 @@ fun TimelineView(
     }
     val scroll = rememberScrollState()
     val density = LocalDensity.current
+    // Suit la taille de texte du téléphone, pour ne jamais couper une heure.
+    val hourColumn = with(density) { 36.sp.toDp() } + 8.dp
     LaunchedEffect(Unit) { scroll.scrollTo(with(density) { (HOUR * 7.5f).roundToPx() }) }
     HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
         val start = base.plusDays((page - START).toLong() * days)
@@ -357,7 +365,7 @@ fun TimelineView(
         Column(Modifier.fillMaxSize()) {
             // En-tête + ligne « journée entière » (événements sur la journée, tâches, échéances).
             Row(Modifier.fillMaxWidth()) {
-                Spacer(Modifier.width(44.dp))
+                Spacer(Modifier.width(hourColumn))
                 dates.forEach { d ->
                     val isToday = d == LocalDate.now()
                     Column(Modifier.weight(1f).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -371,7 +379,7 @@ fun TimelineView(
                 }
             }
             Row(Modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(rememberScrollState())) {
-                Spacer(Modifier.width(44.dp))
+                Spacer(Modifier.width(hourColumn))
                 dates.forEach { d ->
                     Column(Modifier.weight(1f).padding(horizontal = 1.dp)) {
                         byDay[d].orEmpty().filter { it.allDay || it.multiDay || it.kind != OccKind.EVENT }.forEach { o ->
@@ -383,9 +391,10 @@ fun TimelineView(
             HorizontalDivider()
             Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 Row(Modifier.fillMaxWidth().height(HOUR * 24)) {
-                    Column(Modifier.width(44.dp)) {
+                    Column(Modifier.width(hourColumn)) {
                         for (h in 0 until 24) Box(Modifier.height(HOUR).fillMaxWidth()) {
-                            if (h > 0) Text("%02d:00".format(h), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.offset(x = 6.dp, y = (-7).dp))
+                            if (h > 0) Text(hourLabel(h, Tr.is24Hour, Dates.locale), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false,
+                                modifier = Modifier.offset(x = 6.dp, y = (-7).dp))
                         }
                     }
                     dates.forEach { d ->
