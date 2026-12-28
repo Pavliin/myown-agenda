@@ -15,10 +15,12 @@ Un agenda Android qui parle directement à votre serveur : Nextcloud, ou tout au
 • Les tâches datées apparaissent le jour prévu, à cocher.
 • Les échéances s'annoncent les 7 jours d'avant, avec un compte à rebours.
 • Va de pair avec l'appli Tâches MyOwn.
+• Créez une tâche sans quitter l'agenda.
 
 <b>Fiable</b>
 • Fonctionne hors ligne : tout est enregistré sur le téléphone, puis synchronisé.
 • Une modification faite ailleurs entre-temps est fusionnée, pas écrasée.
+• Interface en français ou en anglais, heures au format 12 h ou 24 h, selon les réglages du téléphone.
 
 <b>Connexion</b>
 Avec Nextcloud, la connexion se fait dans le navigateur (SSO compris) : l'appli ne voit jamais votre mot de passe. Avec un autre serveur CalDAV : identifiant et mot de passe, gardés chiffrés sur le téléphone.
