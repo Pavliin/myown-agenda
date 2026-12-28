@@ -129,4 +129,24 @@
     <string name="no_writable_calendar">No calendar to add events to</string>
     <string name="widget_upcoming">Upcoming</string>
     <string name="widget_upcoming_description">Your next events and tasks, day by day</string>
+    <string name="invite_by_email">Invite by email address</string>
+    <string name="invalid_email">This address is not valid.</string>
+    <string name="already_invited">This person is already in the event.</string>
+    <string name="remove_x">Remove %1$s</string>
+    <string name="your_answer">Your answer</string>
+    <string name="accept">Accept</string>
+    <string name="maybe_answer">Maybe</string>
+    <string name="decline">Decline</string>
+    <string name="answer">Answer</string>
+    <string name="edit_calendar">Edit calendar</string>
+    <string name="edit_calendar_x">Edit %1$s</string>
+    <string name="delete_the_calendar">Delete this calendar</string>
+    <string name="delete_calendar_x">Delete “%1$s”?</string>
+    <string name="delete_calendar_warning">All its events and tasks will be deleted too, on the server and on all your devices.</string>
+    <string name="colour_x">Colour %1$d</string>
+    <plurals name="item_count">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
+    <string name="create_on_x_at_y">Create an event on %1$s at %2$s</string>
 </resources>

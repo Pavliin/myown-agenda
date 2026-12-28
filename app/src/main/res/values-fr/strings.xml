@@ -131,4 +131,25 @@
     <string name="no_writable_calendar">Aucun agenda où ajouter des événements</string>
     <string name="widget_upcoming">À venir</string>
     <string name="widget_upcoming_description">Prochains événements et tâches, jour par jour</string>
+    <string name="invite_by_email">Inviter par adresse e-mail</string>
+    <string name="invalid_email">Cette adresse n\'est pas valide.</string>
+    <string name="already_invited">Cette personne est déjà dans l\'événement.</string>
+    <string name="remove_x">Retirer %1$s</string>
+    <string name="your_answer">Réponse à l\'invitation</string>
+    <string name="accept">Accepter</string>
+    <string name="maybe_answer">Peut-être</string>
+    <string name="decline">Refuser</string>
+    <string name="answer">Répondre à</string>
+    <string name="edit_calendar">Modifier l\'agenda</string>
+    <string name="edit_calendar_x">Modifier %1$s</string>
+    <string name="delete_the_calendar">Supprimer cet agenda</string>
+    <string name="delete_calendar_x">Supprimer « %1$s » ?</string>
+    <string name="delete_calendar_warning">Tous ses événements et ses tâches seront supprimés aussi, sur le serveur et sur tous les appareils.</string>
+    <string name="colour_x">Couleur %1$d</string>
+    <plurals name="item_count">
+        <item quantity="one">%d élément</item>
+        <item quantity="many">%d éléments</item>
+        <item quantity="other">%d éléments</item>
+    </plurals>
+    <string name="create_on_x_at_y">Créer un événement le %1$s à %2$s</string>
 </resources>

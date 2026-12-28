@@ -3,6 +3,13 @@ package app.myown.agenda.ui
 import app.myown.core.android.util.Tr
 import app.myown.core.android.util.tr
 import app.myown.agenda.R
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import app.myown.core.android.util.trn
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -89,6 +96,21 @@ import java.util.Locale
 @Composable
 fun occColor(o: Occurrence): Color = parseColor(o.color, MaterialTheme.colorScheme.primary)
 
+/** Une taille qui suit celle du texte du téléphone, pour que rien ne soit coupé à 200 %. */
+@Composable
+internal fun scaled(size: Dp): Dp = size * LocalDensity.current.fontScale.coerceIn(1f, 2f)
+
+/** Ce que le lecteur d'écran annonce pour un jour du mois : la date, puis ce qu'il contient. */
+internal fun dayDescription(day: LocalDate, items: List<Occurrence>): String {
+    // Une échéance n'est annoncée que le jour même : les barres d'approche ne sont pas des événements.
+    val titles = items.filter { !(it.kind == OccKind.DEADLINE && it.startDate != day) }.map { it.title }
+    return Dates.long(day) + (if (day == LocalDate.now()) ", " + tr(R.string.today) else "") + ", " +
+        if (titles.isEmpty()) tr(R.string.nothing_planned) else trn(R.plurals.item_count, titles.size, titles.size) + " : " + titles.joinToString(", ")
+}
+
+/** Même chose pour un élément des vues jour et semaine : son titre et quand il a lieu. */
+internal fun occurrenceDescription(o: Occurrence): String = listOfNotNull(o.title, whenText(o), o.location, tr(R.string.recurring).takeIf { o.recurring }).joinToString(", ")
+
 /** Couleur de texte lisible sur une couleur d'agenda. */
 fun onColor(c: Color): Color = if (c.luminance() > 0.5f) Color(0xFF1B1B1F) else Color.White
 
@@ -164,11 +186,13 @@ private fun MonthGrid(ym: YearMonth, selected: LocalDate, byDay: Map<LocalDate, 
                     Column(
                         Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp))
                             .background(if (day == selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f) else Color.Transparent)
-                            .clickable { onSelect(day) }.padding(1.dp),
+                            .clickable { onSelect(day) }
+                            .clearAndSetSemantics { contentDescription = dayDescription(day, items); this.selected = day == selected; role = Role.Button }
+                            .padding(1.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(
-                            Modifier.padding(top = 2.dp).size(22.dp).clip(CircleShape)
+                            Modifier.padding(top = 2.dp).size(scaled(22.dp)).clip(CircleShape)
                                 .background(if (day == today) MaterialTheme.colorScheme.primary else Color.Transparent),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -251,7 +275,7 @@ fun DayList(day: LocalDate, items: List<Occurrence>, onOpen: (Occurrence) -> Uni
 fun OccRow(o: Occurrence, day: LocalDate, onOpen: (Occurrence) -> Unit, onToggleTask: (Occurrence) -> Unit) {
     val c = occColor(o)
     Row(Modifier.fillMaxWidth().clickable { onOpen(o) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.width(if (Tr.is24Hour) 56.dp else 72.dp)) {
+        Column(Modifier.width(scaled(if (Tr.is24Hour) 56.dp else 72.dp))) {
             when {
                 o.kind == OccKind.DEADLINE && o.startDate != day -> Text(Dates.countdown(o.startDate, day), style = MaterialTheme.typography.labelMedium, color = c)
                 o.allDay || o.kind != OccKind.EVENT && o.allDay -> Text(tr(R.string.all_day_2), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -266,7 +290,8 @@ fun OccRow(o: Occurrence, day: LocalDate, onOpen: (Occurrence) -> Unit, onToggle
             OccKind.EVENT -> Box(Modifier.width(4.dp).height(36.dp).background(c, RoundedCornerShape(2.dp)))
             else -> Icon(
                 if (o.completed) Icons.Filled.CheckCircle else if (o.kind == OccKind.DEADLINE) Icons.Outlined.Flag else Icons.Outlined.RadioButtonUnchecked,
-                if (o.completed) tr(R.string.done) else tr(R.string.to_do), Modifier.size(24.dp).clip(CircleShape).clickable { onToggleTask(o) }, tint = c,
+                if (o.completed) tr(R.string.done) else tr(R.string.to_do),
+                Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Checkbox) { onToggleTask(o) }.padding(8.dp), tint = c,
             )
         }
         Spacer(Modifier.width(12.dp))
@@ -368,7 +393,7 @@ fun TimelineView(
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     // Suit la taille de texte du téléphone, pour ne jamais couper une heure.
-    val hourColumn = with(density) { 36.sp.toDp() } + 8.dp
+    val hourColumn = scaled(44.dp)
     LaunchedEffect(Unit) { scroll.scrollTo(with(density) { (HOUR * 7.5f).roundToPx() }) }
     HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
         val start = base.plusDays((page - START).toLong() * days)
@@ -382,7 +407,7 @@ fun TimelineView(
                     Column(Modifier.weight(1f).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(Dates.weekdayShort(d.dayOfWeek), style = MaterialTheme.typography.labelSmall,
                             color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                        Box(Modifier.size(30.dp).clip(CircleShape).background(if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(scaled(30.dp)).clip(CircleShape).background(if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent), contentAlignment = Alignment.Center) {
                             Text(d.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium,
                                 color = if (isToday) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
                         }
@@ -427,7 +452,7 @@ private fun AllDayChip(o: Occurrence, day: LocalDate, days: Int, onOpen: (Occurr
     val lead = o.kind == OccKind.DEADLINE && day != o.startDate
     if (lead) {
         if (o.completed) return
-        Box(Modifier.fillMaxWidth().padding(vertical = 2.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).clickable { onOpen(o) }
+        Box(Modifier.fillMaxWidth().padding(vertical = 2.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).clickable { onOpen(o) }.semantics { contentDescription = occurrenceDescription(o) }
             .background(Brush.horizontalGradient(listOf(c.copy(alpha = leadAlpha(o, day) - 0.1f), c.copy(alpha = leadAlpha(o, day.plusDays(1)).coerceAtMost(1f))))))
         return
     }
@@ -441,7 +466,7 @@ private fun AllDayChip(o: Occurrence, day: LocalDate, days: Int, onOpen: (Occurr
         if (o.kind != OccKind.EVENT) {
             Icon(
                 if (o.completed) Icons.Filled.CheckCircle else if (o.kind == OccKind.DEADLINE) Icons.Outlined.Flag else Icons.Outlined.RadioButtonUnchecked,
-                null, Modifier.size(14.dp).clickable { onToggleTask(o) }, tint = c,
+                if (o.completed) tr(R.string.done) else tr(R.string.to_do), Modifier.size(14.dp).clickable { onToggleTask(o) }, tint = c,
             )
             Spacer(Modifier.width(3.dp))
         }
@@ -463,7 +488,8 @@ private fun DayColumn(
     BoxWithConstraints(modifier.fillMaxHeight().border(0.25.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))) {
         val w = maxWidth
         Column(Modifier.fillMaxSize()) {
-            for (h in 0 until 24) Box(Modifier.height(HOUR).fillMaxWidth().clickable { onCreateAt(day.atTime(h, 0)) }) {
+            for (h in 0 until 24) Box(Modifier.height(HOUR).fillMaxWidth().clickable { onCreateAt(day.atTime(h, 0)) }
+                .semantics { contentDescription = tr(R.string.create_on_x_at_y, Dates.long(day), Dates.time(LocalTime.of(h, 0))) }) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             }
         }
@@ -498,7 +524,7 @@ private fun DayColumn(
             Column(
                 Modifier.zIndex(if (shift != null) 1f else 0f).offset { shift ?: IntOffset.Zero }.offset(x = w / cols * col, y = top).width(w / cols - 1.dp).height(height)
                     .then(if (shift != null) Modifier.shadow(6.dp, RoundedCornerShape(4.dp)) else Modifier)
-                    .clip(RoundedCornerShape(4.dp)).background(c).clickable { onOpen(o) }.then(drag).padding(horizontal = 3.dp, vertical = 1.dp),
+                    .clip(RoundedCornerShape(4.dp)).background(c).clickable { onOpen(o) }.clearAndSetSemantics { contentDescription = occurrenceDescription(o) }.then(drag).padding(horizontal = 3.dp, vertical = 1.dp),
             ) {
                 Text(o.title, fontSize = 11.sp, lineHeight = 13.sp, color = onColor(c), fontWeight = FontWeight.Medium, maxLines = if (height > 40.dp) 2 else 1, overflow = TextOverflow.Ellipsis,
                     textDecoration = if (o.cancelled) TextDecoration.LineThrough else null)

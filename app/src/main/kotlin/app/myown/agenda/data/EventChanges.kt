@@ -6,6 +6,7 @@ import app.myown.core.ical.ICalFactory
 import app.myown.core.ical.ICalParser
 import app.myown.core.ical.ICalProperty
 import app.myown.core.ical.RRule
+import app.myown.core.ical.dtEnd
 import app.myown.core.ical.dtStart
 import app.myown.core.ical.master
 import app.myown.core.ical.overrides
@@ -35,11 +36,7 @@ internal object EventChanges {
         when {
             rid == null || scope == Scope.ALL || (scope == Scope.FOLLOWING && master.startsAt(rid, zone)) -> editSeries(cal, master, zone, edit)
             scope == Scope.THIS -> {
-                val ov = cal.override(rid, zone) ?: master.deepCopy().also { c ->
-                    listOf("RRULE", "RDATE", "EXDATE").forEach { c.remove(it) }
-                    rid.writeTo(c, "RECURRENCE-ID")
-                    cal.components += c
-                }
+                val ov = cal.override(rid, zone) ?: exception(master, rid).also { cal.components += it }
                 edit(ov)
                 ov.touch(bumpSequence = true)
             }
@@ -58,6 +55,19 @@ internal object EventChanges {
             }
         }
         return Result(cal.serialize())
+    }
+
+    /** Une exception pour l'occurrence [rid], identique à la série pour l'instant, à sa date. */
+    fun exception(master: ICalComponent, rid: ICalDate): ICalComponent = master.deepCopy().also { c ->
+        val start = master.dtStart
+        val end = master.dtEnd
+        listOf("RRULE", "RDATE", "EXDATE").forEach { c.remove(it) }
+        rid.writeTo(c, "RECURRENCE-ID")
+        rid.writeTo(c, "DTSTART")
+        if (start != null && end != null) {
+            val z = start.zone(ZoneId.systemDefault())
+            c.dtEnd = end.withLocal(end.localDateTime(end.zone(z)).plus(Duration.between(start.localDateTime(z), rid.localDateTime(z))))
+        }
     }
 
     fun delete(ics: String, rid: ICalDate?, scope: Scope, zone: ZoneId): Result? {

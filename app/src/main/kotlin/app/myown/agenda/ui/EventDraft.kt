@@ -1,5 +1,7 @@
 package app.myown.agenda.ui
 
+import app.myown.agenda.data.Attendee
+import app.myown.agenda.data.Attendees
 import app.myown.agenda.data.CalObject
 import app.myown.agenda.data.Occurrence
 import app.myown.agenda.data.Scope
@@ -35,6 +37,7 @@ internal data class EventDraft(
     val rule: RRule? = null,
     val alarms: List<Int> = emptyList(), // minutes avant le début
     val otherAlarms: List<Alarm> = emptyList(), // à date fixe, ou calés sur la fin
+    val attendees: List<Attendee> = emptyList(),
 ) {
     /** Tous les rappels à écrire dans l'événement. */
     fun allAlarms(): List<Alarm> = alarms.map { Alarm(Duration.ofMinutes(-it.toLong())) } + otherAlarms
@@ -52,7 +55,7 @@ internal data class EventDraft(
      * Écrit le brouillon dans l'événement [c]. [original] : le brouillon à l'ouverture, null pour
      * une création. [occ] : l'occurrence ouverte d'une série.
      */
-    fun applyTo(c: ICalComponent, original: EventDraft?, occ: Occurrence?, scope: Scope, zone: ZoneId, untitled: String) {
+    fun applyTo(c: ICalComponent, original: EventDraft?, occ: Occurrence?, scope: Scope, zone: ZoneId, untitled: String, me: String? = null, myName: String? = null) {
         c.summary = title.trim().ifEmpty { untitled }
         val oldStart = c.dtStart
         // « Tous les événements » depuis une occurrence : on applique le décalage à la
@@ -77,6 +80,7 @@ internal data class EventDraft(
         // Règle non touchée : on garde celle de l'événement, déjà ajustée pour « et les suivants ».
         if (c.recurrenceId == null && (original == null || rule != original.rule)) c.rrule = rule
         if (original == null || allAlarms() != original.allAlarms()) c.alarms = allAlarms()
+        if (attendees != original?.attendees.orEmpty()) Attendees.write(c, attendees, me, myName)
     }
 
     companion object {
@@ -99,6 +103,8 @@ internal data class EventDraft(
                 location = comp.location ?: "", notes = comp.description ?: "", calendarUrl = o.calendarUrl,
                 rule = if (duplicate) null else master.rrule,
                 alarms = beforeStart.map { (-it.trigger.toMinutes()).toInt() },
+                // Une copie n'invite personne d'elle-même : le serveur enverrait des e-mails.
+                attendees = if (duplicate) emptyList() else Attendees.of(comp),
                 // Copie d'une occurrence suivante : la date fixe est décalée comme l'occurrence.
                 otherAlarms = if (duplicate) other.shifted(Duration.between(ownStart, start), zone) else other,
             )

@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -145,6 +146,25 @@ class AgendaViewModel(val app: AgendaApp) : ViewModel() {
         val original = EventDraft.from(o, occ, duplicate = false, zone) ?: return@launch
         val moved = original.movedTo(start, moveFixedAlarms = false, zone)
         repo.saveEvent(o, o.calendarUrl, occ, scope) { moved.applyTo(it, original, occ, scope, zone, tr(R.string.untitled)) }
+    }
+
+    // ------------------------------------------------------------ Invitations
+
+    val addresses = app.prefs.addresses
+
+    fun respond(occ: Occurrence, scope: Scope, status: String) = viewModelScope.launch {
+        repo.dao.get(occ.href)?.let { repo.respond(it, occ.takeIf { scope == Scope.THIS }, addresses.value, status) }
+    }
+
+    fun editCalendar(url: String, name: String, color: String) = viewModelScope.launch {
+        try { repo.editCalendar(url, name, color) } catch (e: IOException) { messages.emit(describe(e)) }
+    }
+
+    fun deleteCalendar(url: String) = viewModelScope.launch {
+        try {
+            repo.deleteCalendar(url)
+            if (app.prefs.defaultCalendar.value == url) app.prefs.setDefaultCalendar(null)
+        } catch (e: IOException) { messages.emit(describe(e)) }
     }
 
     fun import(events: List<ImportedEvent>, calendarUrl: String) = viewModelScope.launch {
