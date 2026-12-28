@@ -25,7 +25,6 @@ import app.myown.core.ical.ICalDate
 import app.myown.core.ical.ICalFactory
 import app.myown.core.ical.ICalMerge
 import app.myown.core.ical.ICalParser
-import app.myown.core.ical.ICalProperty
 import app.myown.core.ical.alarms
 import app.myown.core.ical.completeOccurrence
 import app.myown.core.ical.dtStart
@@ -34,9 +33,7 @@ import app.myown.core.ical.markCompleted
 import app.myown.core.ical.master
 import app.myown.core.ical.overrides
 import app.myown.core.ical.recurrenceId
-import app.myown.core.ical.rrule
 import app.myown.core.ical.summary
-import app.myown.core.ical.touch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -44,7 +41,6 @@ import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -57,6 +53,7 @@ enum class Scope(private val labelRes: Int) {
 class AgendaRepository(private val context: Context, db: AgendaDb, private val store: AccountStore) {
     val dao = db.dao()
     private val mutex = Mutex()
+    private val remindersMutex = Mutex()
     private val zone get() = ZoneId.systemDefault()
 
     sealed class SyncState {
@@ -83,81 +80,22 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
             put(null, calendarUrl, ICalFactory.newCalendar(ev).serialize())
             return
         }
-        val cal = ICalParser.parse(existing.ics)
-        val master = cal.master("VEVENT") ?: return
         val rid = occ?.originalStart
-        when {
-            rid == null || scope == Scope.ALL -> {
-                edit(master)
-                master.touch(bumpSequence = true)
-            }
-            scope == Scope.THIS -> {
-                val ov = cal.overrides("VEVENT").firstOrNull { it.recurrenceId?.localDateTime(zone) == rid.localDateTime(zone) }
-                    ?: master.deepCopy().also { c ->
-                        listOf("RRULE", "RDATE", "EXDATE").forEach { c.remove(it) }
-                        rid.writeTo(c, "RECURRENCE-ID")
-                        cal.components += c
-                    }
-                edit(ov)
-                ov.touch(bumpSequence = true)
-            }
-            else -> { // FOLLOWING : la série d'origine s'arrête avant, une nouvelle commence ici.
-                if (master.dtStart?.localDateTime(zone) == rid.localDateTime(zone)) {
-                    edit(master); master.touch(bumpSequence = true)
-                } else {
-                    val newSeries = master.deepCopy()
-                    newSeries.set("UID", UUID.randomUUID().toString())
-                    newSeries.remove("EXDATE"); newSeries.remove("RECURRENCE-ID")
-                    newSeries.rrule = newSeries.rrule?.copy(count = null)
-                    rid.writeTo(newSeries, "DTSTART")
-                    edit(newSeries)
-                    newSeries.touch()
-                    endSeriesBefore(cal, master, rid)
-                    val ncal = ICalFactory.newCalendar(newSeries)
-                    cal.children("VTIMEZONE").forEach { ncal.components.add(0, it.deepCopy()) }
-                    put(null, existing.calendarUrl, ncal.serialize())
-                }
-            }
-        }
+        val r = EventChanges.save(existing.ics, rid, scope, zone, edit) ?: return
+        val ics = r.ics ?: return
+        r.newSeries?.let { put(null, existing.calendarUrl, it) }
         if (existing.calendarUrl != calendarUrl && (rid == null || scope == Scope.ALL)) {
             // Déplacement vers un autre agenda : même UID, nouvel objet, ancien supprimé.
             markDeleted(existing)
-            put(null, calendarUrl, cal.serialize(), existing.uid)
+            put(null, calendarUrl, ics, existing.uid)
         } else {
-            put(existing, existing.calendarUrl, cal.serialize())
+            put(existing, existing.calendarUrl, ics)
         }
     }
 
     suspend fun deleteEvent(existing: CalObject, occ: Occurrence?, scope: Scope) {
-        val rid = occ?.originalStart
-        if (rid == null || scope == Scope.ALL) { markDeleted(existing); requestSync(); return }
-        val cal = ICalParser.parse(existing.ics)
-        val master = cal.master("VEVENT") ?: return
-        if (scope == Scope.THIS) {
-            cal.components.removeAll { it.name == "VEVENT" && it.recurrenceId?.localDateTime(zone) == rid.localDateTime(zone) }
-            val p = ICalProperty("EXDATE", value = rid.format())
-            when (rid) {
-                is ICalDate.Day -> p.setParam("VALUE", "DATE")
-                is ICalDate.Zoned -> if (!rid.utc) p.setParam("TZID", rid.dateTime.zone.id)
-                else -> {}
-            }
-            master.properties += p
-            master.touch(bumpSequence = true)
-        } else {
-            if (master.dtStart?.localDateTime(zone) == rid.localDateTime(zone)) { markDeleted(existing); requestSync(); return }
-            endSeriesBefore(cal, master, rid)
-        }
-        put(existing, existing.calendarUrl, cal.serialize())
-    }
-
-    /** Termine une série juste avant [rid] (UNTIL) et retire les exceptions postérieures. */
-    private fun endSeriesBefore(cal: ICalComponent, master: ICalComponent, rid: ICalDate) {
-        val rule = master.rrule ?: return
-        val until: ICalDate = if (rid.isAllDay) ICalDate.Day(rid.localDate(zone).minusDays(1))
-        else ICalDate.Zoned(rid.toInstant(zone).minusSeconds(1).atZone(ZoneOffset.UTC), true)
-        master.rrule = rule.copy(until = until, count = null)
-        cal.components.removeAll { it.name == "VEVENT" && it.recurrenceId?.let { r -> r >= rid } == true }
-        master.touch(bumpSequence = true)
+        val r = EventChanges.delete(existing.ics, occ?.originalStart, scope, zone) ?: return
+        if (r.ics == null) markDeleted(existing) else put(existing, existing.calendarUrl, r.ics)
     }
 
     // ------------------------------------------------------------ Tâches (liste « Tâches »)
@@ -182,7 +120,7 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
         put(o, o.calendarUrl, cal.serialize())
     }
 
-    suspend fun setVisible(url: String, v: Boolean) = dao.setVisible(url, v)
+    suspend fun setVisible(url: String, v: Boolean) { dao.setVisible(url, v); scheduleReminders() }
     suspend fun setShowTasks(url: String, v: Boolean) = dao.setShowTasks(url, v)
 
     suspend fun createCalendar(name: String, color: String, tasks: Boolean): String? {
@@ -199,14 +137,21 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
         val href = existing?.href ?: (calendarUrl + parsedUid + ".ics")
         val o = CalObject.from(href, calendarUrl, existing?.etag, ics, existing?.baseIcs, Pending.UPSERT) ?: return
         dao.upsert(o)
-        requestSync()
+        changedLocally()
     }
 
     private suspend fun markDeleted(o: CalObject) {
         if (o.etag == null && o.baseIcs == null) dao.delete(o.href) else dao.upsert(o.copy(pending = Pending.DELETE))
+        changedLocally()
     }
 
-    suspend fun restore(o: CalObject) { dao.upsert(o.copy(pending = Pending.UPSERT)); requestSync() }
+    suspend fun restore(o: CalObject) { dao.upsert(o.copy(pending = Pending.UPSERT)); changedLocally() }
+
+    /** Après chaque écriture locale : les rappels suivent tout de suite, même sans réseau. */
+    private suspend fun changedLocally() {
+        scheduleReminders()
+        requestSync()
+    }
 
     suspend fun clearLocal() { dao.clearObjects(); dao.clearCalendars(); Reminders.replaceAll(context, emptyList()) }
 
@@ -306,7 +251,7 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
     }
 
     /** Rappels des 14 prochains jours (événements et tâches affichées). */
-    suspend fun scheduleReminders() {
+    suspend fun scheduleReminders() = remindersMutex.withLock {
         val now = LocalDate.now()
         val from = now.atStartOfDay(zone).toInstant().toEpochMilli()
         val to = now.plusDays(15).atStartOfDay(zone).toInstant().toEpochMilli()

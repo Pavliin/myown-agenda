@@ -15,7 +15,6 @@
     <string name="save">Enregistrer</string>
     <string name="title">Titre</string>
     <string name="all_day">Toute la journée</string>
-    <string name="the_recurrence_is_changed_on_all_events">La récurrence se modifie sur « Tous les événements ».</string>
     <string name="choose_a_calendar">Choisir un agenda</string>
     <string name="location">Lieu</string>
     <string name="remove">Retirer</string>

@@ -391,7 +391,7 @@ private fun Info(icon: androidx.compose.ui.graphics.vector.ImageVector, text: St
 }
 
 @Composable
-fun ScopeDialog(action: String, onDismiss: () -> Unit, onPick: (Scope) -> Unit) {
+fun ScopeDialog(action: String, scopes: List<Scope> = Scope.entries, onDismiss: () -> Unit, onPick: (Scope) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.x_the_recurring_event, action)) },
@@ -399,7 +399,7 @@ fun ScopeDialog(action: String, onDismiss: () -> Unit, onPick: (Scope) -> Unit) 
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) } },
         text = {
             Column {
-                Scope.entries.forEach { s ->
+                scopes.forEach { s ->
                     Text(s.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth().clickable { onPick(s) }.padding(vertical = 14.dp))
                 }
             }
