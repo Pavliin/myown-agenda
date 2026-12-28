@@ -9,6 +9,9 @@ import app.myown.agenda.data.AgendaDb
 import app.myown.agenda.data.AgendaRepository
 import app.myown.agenda.data.CalendarEntity
 import app.myown.agenda.data.CalObject
+import app.myown.agenda.data.IcsFile
+import app.myown.agenda.data.InstanceExpander
+import app.myown.agenda.data.Occurrence
 import app.myown.agenda.data.Pending
 import app.myown.agenda.data.Scope
 import app.myown.core.android.auth.AccountStore
@@ -17,9 +20,11 @@ import app.myown.core.dav.DavClient
 import app.myown.core.dav.NcAccount
 import app.myown.core.ical.Alarm
 import app.myown.core.ical.ICalDate
+import app.myown.core.ical.ICalParser
 import app.myown.core.ical.alarms
 import app.myown.core.ical.dtEnd
 import app.myown.core.ical.dtStart
+import app.myown.core.ical.master
 import app.myown.core.ical.summary
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -171,6 +176,80 @@ class RepositoryTest {
         rename(synced(), "Dentiste (déplacé)")
         server.enqueue(MockResponse().setResponseCode(503))
         push()
+        assertEquals(Pending.UPSERT, only().pending)
+    }
+
+    // ------------------------------------------------------------ Annuler une suppression (AGE-14)
+
+    private fun weekly() = synced("FREQ=DAILY;COUNT=5")
+
+    private fun synced(rule: String): CalObject = runBlocking {
+        val o = synced()
+        val c = ICalParser.parse(o.ics).also { it.master("VEVENT")!!.set("RRULE", rule) }.serialize()
+        CalObject.from(o.href, url, "\"1\"", c, c, Pending.NONE)!!.also { repo.dao.upsert(it) }
+    }
+
+    private suspend fun occurrence(o: CalObject, index: Int): Occurrence =
+        InstanceExpander().expand(listOf(o), repo.dao.calendars().associateBy { it.url }, start.toLocalDate(), start.toLocalDate().plusDays(10))[index]
+
+    @Test fun undoRestoresEveryScopeBeforeAndAfterSync() = runBlocking {
+        for (scope in Scope.entries) for (syncedMeanwhile in listOf(false, true)) {
+            repo.dao.clearObjects()
+            val before = weekly()
+            repo.deleteEvent(before, occurrence(before, 2), scope)
+            if (syncedMeanwhile) {
+                server.enqueue(MockResponse().setResponseCode(204).setHeader("ETag", "\"2\""))
+                push()
+                server.takeRequest()
+            }
+            repo.undoDelete(before)
+            assertEquals("$scope $syncedMeanwhile", before.ics, only().ics)
+            assertEquals(Pending.UPSERT, only().pending)
+
+            server.enqueue(MockResponse().setResponseCode(204).setHeader("ETag", "\"3\""))
+            push()
+            val sent = server.takeRequest()
+            assertEquals("PUT", sent.method)
+            assertEquals(before.ics, sent.body.readUtf8())
+            // Partie du serveur : on la recrée. Sinon, on remplace la version connue.
+            if (scope == Scope.ALL && syncedMeanwhile) assertEquals("*", sent.getHeader("If-None-Match"))
+            else assertEquals(if (syncedMeanwhile) "\"2\"" else "\"1\"", sent.getHeader("If-Match"))
+            assertEquals(Pending.NONE, only().pending)
+        }
+    }
+
+    @Test fun undoRestoresAnEventNeverSent() = runBlocking {
+        create()
+        val before = only()
+        repo.deleteEvent(before, null, Scope.ALL)
+        assertTrue(repo.dao.objectsOf(url).isEmpty())
+        repo.undoDelete(before)
+        assertEquals(before.ics, only().ics)
+        assertEquals(1, alarms().size)
+    }
+
+    // ------------------------------------------------------------ Recherche (AGE-13)
+
+    @Test fun searchIgnoresCaseAndAccents() = runBlocking {
+        create("Fête de l'école"); create("Dentiste"); create("100 % coton")
+        assertEquals(listOf("Fête de l'école"), repo.search("ECOLE").map { it.title })
+        assertEquals(listOf("100 % coton"), repo.search("%").map { it.title })
+        assertTrue(repo.search("piscine").isEmpty())
+        assertTrue(repo.search("  ").isEmpty())
+        assertEquals(start, repo.search("fete").single().start)
+        repo.setVisible(url, false)
+        assertTrue(repo.search("ecole").isEmpty())
+    }
+
+    // ------------------------------------------------------------ Import (AGE-20)
+
+    @Test fun importTwiceAddsOnce() = runBlocking {
+        val events = IcsFile.read("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a/b c\r\nDTSTART:20270101T100000Z\r\nSUMMARY:Voeux\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+        assertEquals(1, repo.import(events, url))
+        assertEquals(0, repo.import(events, url))
+        assertEquals("a/b c", only().uid)
+        // L'UID vient d'ailleurs : il ne doit pas changer l'adresse d'enregistrement.
+        assertEquals(url, only().href.substringBeforeLast('/') + "/")
         assertEquals(Pending.UPSERT, only().pending)
     }
 }

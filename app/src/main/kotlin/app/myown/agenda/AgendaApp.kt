@@ -10,7 +10,6 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import app.myown.agenda.data.AgendaDb
 import app.myown.agenda.data.AgendaRepository
-import app.myown.agenda.ui.MainActivity
 import app.myown.core.android.auth.AccountStore
 import app.myown.core.android.ui.UiPrefs
 import app.myown.core.android.util.ReminderHost
@@ -42,7 +41,7 @@ class AgendaApp : Application(), ReminderHost {
 
     override fun rescheduleReminders() { scope.launch { repository.scheduleReminders() } }
     override val notificationIcon: Int get() = R.drawable.ic_notification
-    override fun launchIntent(context: Context, deepLink: String?): Intent = Intent(context, MainActivity::class.java)
+    override fun launchIntent(context: Context, deepLink: String?): Intent = Launch.open(context, deepLink)
 }
 
 enum class ViewMode(private val labelRes: Int, val days: Int) {

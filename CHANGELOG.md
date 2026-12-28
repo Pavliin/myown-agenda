@@ -5,21 +5,29 @@ La section « Non publié » sert de notes de version : `scripts/release.sh` la 
 
 ## [Non publié]
 
-- Dupliquer un événement : la copie s'ouvre préremplie, avec ses rappels, sans la récurrence.
-- Modifier un événement ne supprime plus ses rappels à date fixe ou calés sur la fin.
-- « Cet événement et les suivants » garde le bon nombre d'occurrences ; la récurrence d'une série se change enfin.
-- Rappels à jour même hors ligne.
+- Rechercher un événement.
+- Glisser un événement (appui long) pour le déplacer.
+- Dupliquer, partager, importer un fichier .ics.
+- Annuler une suppression.
+- Widget « À venir » et raccourcis sur l'icône.
+- Un rappel ouvre son événement.
+- Changer la récurrence d'une série ; « et les suivants » garde le bon nombre d'occurrences.
+- Rappels à jour hors ligne, et conservés quand on modifie un événement.
 - Une modification refusée par le serveur est signalée.
-- Heures de la grille au format 12 h.
+- Grille au format 12 h.
 
 <!-- en -->
 
-- Duplicate an event: the copy opens prefilled, with its reminders, without the recurrence.
-- Editing an event no longer removes its reminders set on a fixed date or relative to the end.
-- “This and following events” keeps the right number of occurrences; a series' recurrence can now be changed.
-- Reminders stay up to date offline.
+- Search events.
+- Long-press and drag an event to move it.
+- Duplicate, share, import an .ics file.
+- Undo a deletion.
+- “Upcoming” widget and icon shortcuts.
+- A reminder opens its event.
+- Change a series' recurrence; “and following” keeps the right number of occurrences.
+- Reminders stay up to date offline and are kept when editing an event.
 - Changes refused by the server are reported.
-- 12-hour times in the grid.
+- 12-hour grid.
 
 ## [0.2.0] - 2026-12-18
 

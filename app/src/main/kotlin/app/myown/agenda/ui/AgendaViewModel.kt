@@ -1,6 +1,7 @@
 package app.myown.agenda.ui
 
 import app.myown.core.android.util.tr
+import app.myown.core.android.util.trn
 import app.myown.agenda.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,7 +10,10 @@ import app.myown.agenda.ViewMode
 import app.myown.agenda.data.AgendaRepository
 import app.myown.agenda.data.CalObject
 import app.myown.agenda.data.CalendarEntity
+import app.myown.agenda.data.ImportedEvent
 import app.myown.agenda.data.Occurrence
+import app.myown.agenda.data.Pending
+import app.myown.agenda.data.Scope
 import app.myown.core.android.auth.describe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -26,6 +30,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 
@@ -106,6 +111,47 @@ class AgendaViewModel(val app: AgendaApp) : ViewModel() {
         setMode(m)
         goTo(start)
     }
+
+    // ------------------------------------------------------------ Détail, ouverture directe, annulation
+
+    /** Occurrence dont le détail est ouvert. */
+    val detail = MutableStateFlow<Occurrence?>(null)
+
+    /** Suppressions qu'on peut encore annuler : l'objet tel qu'il était avant. */
+    val deleted = MutableSharedFlow<CalObject>(extraBufferCapacity = 4)
+
+    fun show(o: Occurrence) { goTo(o.startDate); detail.value = o }
+
+    /** Ouvre l'occurrence d'un rappel ou du widget, ou dit qu'elle n'existe plus. */
+    fun open(key: String) = viewModelScope.launch {
+        // L'adresse d'une tâche est la clé entière ; celle d'un événement s'arrête avant la date.
+        val o = repo.dao.get(key) ?: repo.dao.get(key.substringBeforeLast('@'))
+        val cal = o?.let { obj -> repo.dao.calendars().firstOrNull { it.url == obj.calendarUrl } }
+        val occ = if (o == null || cal == null || o.pending == Pending.DELETE) null else repo.expander.find(o, cal, key)
+        if (occ != null) show(occ) else messages.emit(tr(R.string.event_no_longer_exists))
+    }
+
+    fun delete(occ: Occurrence, scope: Scope) = viewModelScope.launch {
+        val before = repo.dao.get(occ.href) ?: return@launch
+        repo.deleteEvent(before, occ, scope)
+        deleted.emit(before)
+    }
+
+    fun undoDelete(before: CalObject) = viewModelScope.launch { repo.undoDelete(before) }
+
+    /** Déplace un événement glissé dans la grille, en gardant sa durée. */
+    fun move(occ: Occurrence, start: LocalDateTime, scope: Scope) = viewModelScope.launch {
+        val o = repo.dao.get(occ.href) ?: return@launch
+        val original = EventDraft.from(o, occ, duplicate = false, zone) ?: return@launch
+        val moved = original.movedTo(start, moveFixedAlarms = false, zone)
+        repo.saveEvent(o, o.calendarUrl, occ, scope) { moved.applyTo(it, original, occ, scope, zone, tr(R.string.untitled)) }
+    }
+
+    fun import(events: List<ImportedEvent>, calendarUrl: String) = viewModelScope.launch {
+        val n = repo.import(events, calendarUrl)
+        messages.emit(trn(R.plurals.import_done, n, n))
+    }
+
     fun refresh() = viewModelScope.launch { repo.sync() }
 
     suspend fun obj(href: String): CalObject? = repo.dao.get(href)

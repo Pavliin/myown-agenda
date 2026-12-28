@@ -18,6 +18,7 @@ import app.myown.core.ical.recurrenceId
 import app.myown.core.ical.summary
 import app.myown.core.ical.taskTiming
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -83,6 +84,35 @@ class InstanceExpander(private val zone: ZoneId = ZoneId.systemDefault()) {
             }
         }
         return out
+    }
+
+    /** Toutes les occurrences de [o] entre deux jours, même si son agenda est masqué. */
+    private fun expandShown(o: CalObject, cal: CalendarEntity, from: LocalDate, to: LocalDate) =
+        expand(listOf(o), mapOf(cal.url to cal.copy(visible = true, showTasks = true)), from, to).sortedBy { it.start }
+
+    /**
+     * L'occurrence désignée par [key] (voir [Occurrence.key]), ou la seule possible hors série.
+     * Null si elle n'existe plus.
+     */
+    fun find(o: CalObject, cal: CalendarEntity, key: String): Occurrence? {
+        val day = runCatching { LocalDateTime.parse(key.substringAfterLast('@')).toLocalDate() }.getOrNull()
+        if (day != null) expandShown(o, cal, day, day.plusDays(1)).firstOrNull { it.key == key }?.let { return it }
+        return closest(o, cal, day ?: LocalDate.now(zone))?.takeIf { !it.recurring || o.isTodo || day == null }
+    }
+
+    /** La prochaine occurrence à partir de [day], sinon la dernière passée. Null pour une tâche sans date. */
+    fun closest(o: CalObject, cal: CalendarEntity, day: LocalDate): Occurrence? {
+        if (o.firstStart == Long.MAX_VALUE) return null
+        fun date(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+        val first = date(o.firstStart)
+        val from = maxOf(day, first)
+        if (o.lastEnd == Long.MAX_VALUE || date(o.lastEnd) >= day) {
+            // Une série annuelle a sa prochaine occurrence dans l'année ; au-delà, on élargit.
+            for (years in listOf(1L, 5L, 30L)) expandShown(o, cal, from, from.plusYears(years)).firstOrNull()?.let { return it }
+        }
+        val end = if (o.lastEnd == Long.MAX_VALUE) day else date(o.lastEnd)
+        for (years in listOf(1L, 30L)) expandShown(o, cal, maxOf(first, end.minusYears(years)), end.plusDays(1)).lastOrNull()?.let { return it }
+        return null
     }
 
     private fun events(o: CalObject, cal: CalendarEntity, root: ICalComponent, from: LocalDateTime, to: LocalDateTime, out: MutableList<Occurrence>) {
