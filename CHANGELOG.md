@@ -5,6 +5,14 @@ La section « Non publié » sert de notes de version : `scripts/release.sh` la 
 
 ## [Non publié]
 
+- Dupliquer un événement : la copie s'ouvre préremplie, avec ses rappels, sans la récurrence.
+- Modifier un événement ne supprime plus ses rappels à date fixe ou calés sur la fin.
+
+<!-- en -->
+
+- Duplicate an event: the copy opens prefilled, with its reminders, without the recurrence.
+- Editing an event no longer removes its reminders set on a fixed date or relative to the end.
+
 ## [0.2.0] - 2026-12-18
 
 - Interface en anglais : elle s'affiche en anglais quand le téléphone n'est pas réglé en français.

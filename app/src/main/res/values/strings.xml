@@ -95,4 +95,8 @@
     <string name="this_and_following_events">This and following events</string>
     <string name="all_events">All events</string>
     <string name="duplicate">Duplicate</string>
+    <string name="reminder_on_x_at_y">On %1$s at %2$s</string>
+    <string name="at_the_end">At the end</string>
+    <string name="x_min_before_the_end">%1$s min before the end</string>
+    <string name="x_min_after_the_end">%1$s min after the end</string>
 </resources>
