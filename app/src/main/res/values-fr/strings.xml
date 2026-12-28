@@ -94,4 +94,5 @@
     <string name="this_event">Cet événement</string>
     <string name="this_and_following_events">Cet événement et les suivants</string>
     <string name="all_events">Tous les événements</string>
+    <string name="duplicate">Dupliquer</string>
 </resources>

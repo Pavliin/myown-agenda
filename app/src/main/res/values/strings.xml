@@ -94,4 +94,5 @@
     <string name="this_event">This event</string>
     <string name="this_and_following_events">This and following events</string>
     <string name="all_events">All events</string>
+    <string name="duplicate">Duplicate</string>
 </resources>
