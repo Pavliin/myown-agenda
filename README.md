@@ -60,6 +60,7 @@ Au premier lancement, saisir l'adresse du serveur, puis :
 - Préparer une version : `scripts/release.sh X.Y.Z`, puis `git push origin master vX.Y.Z`.
 - Cloner avec la bibliothèque commune : `git clone --recurse-submodules` (sous-module `core/`, figé
   sur un commit). Un clone voisin `../myown-android-core`, s'il existe, est utilisé à sa place.
+- [Réponses pour la Play Console](docs/play-console.md)
 - [Politique de confidentialité](https://github.com/Pavliin/myown-android-core/blob/master/CONFIDENTIALITE.md) :
   aucune donnée collectée.
 
