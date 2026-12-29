@@ -15,7 +15,6 @@
     <string name="save">Save</string>
     <string name="title">Title</string>
     <string name="all_day">All day</string>
-    <string name="the_recurrence_is_changed_on_all_events">The recurrence is changed on “All events”.</string>
     <string name="choose_a_calendar">Choose a calendar</string>
     <string name="location">Location</string>
     <string name="remove">Remove</string>
@@ -99,4 +98,8 @@
     <string name="at_the_end">At the end</string>
     <string name="x_min_before_the_end">%1$s min before the end</string>
     <string name="x_min_after_the_end">%1$s min after the end</string>
+    <string name="change_refused_x">The server refused the change to “%1$s”. It is only on this phone.</string>
+    <string name="deletion_refused_x">The server refused to delete “%1$s”.</string>
+    <string name="back_to_the_server_version">Back to the server version</string>
+    <string name="retry">Retry</string>
 </resources>

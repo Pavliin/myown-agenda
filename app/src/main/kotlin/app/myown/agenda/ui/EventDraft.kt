@@ -2,12 +2,15 @@ package app.myown.agenda.ui
 
 import app.myown.agenda.data.CalObject
 import app.myown.agenda.data.Occurrence
+import app.myown.agenda.data.Scope
 import app.myown.core.ical.Alarm
+import app.myown.core.ical.ICalComponent
 import app.myown.core.ical.ICalDate
 import app.myown.core.ical.ICalParser
 import app.myown.core.ical.RRule
 import app.myown.core.ical.alarms
 import app.myown.core.ical.description
+import app.myown.core.ical.dtEnd
 import app.myown.core.ical.dtStart
 import app.myown.core.ical.eventDuration
 import app.myown.core.ical.location
@@ -44,6 +47,37 @@ internal data class EventDraft(
         start = newStart, end = newStart.plus(Duration.between(start, end)),
         otherAlarms = if (moveFixedAlarms) otherAlarms.shifted(Duration.between(start, newStart), zone) else otherAlarms,
     )
+
+    /**
+     * Écrit le brouillon dans l'événement [c]. [original] : le brouillon à l'ouverture, null pour
+     * une création. [occ] : l'occurrence ouverte d'une série.
+     */
+    fun applyTo(c: ICalComponent, original: EventDraft?, occ: Occurrence?, scope: Scope, zone: ZoneId, untitled: String) {
+        c.summary = title.trim().ifEmpty { untitled }
+        val oldStart = c.dtStart
+        // « Tous les événements » depuis une occurrence : on applique le décalage à la
+        // série (sinon toute la série partirait de la date de cette occurrence).
+        val newStart = if (scope == Scope.ALL && occ?.originalStart != null && oldStart != null)
+            oldStart.localDateTime(zone).plus(Duration.between(occ.start, start)) else start
+        val newEnd = newStart.plus(Duration.between(start, end))
+        if (allDay) {
+            c.dtStart = ICalDate.Day(newStart.toLocalDate())
+            c.dtEnd = ICalDate.Day(newEnd.toLocalDate().plusDays(1))
+        } else {
+            // On garde le fuseau d'origine de l'événement s'il en avait un.
+            val zoned = (oldStart as? ICalDate.Zoned)?.takeIf { !it.utc }
+            fun date(d: LocalDateTime): ICalDate =
+                zoned?.withLocal(d.atZone(zone).withZoneSameInstant(zoned.dateTime.zone).toLocalDateTime()) ?: ICalDate.zoned(d, zone)
+            c.dtStart = date(newStart)
+            c.dtEnd = date(newEnd)
+        }
+        c.remove("DURATION")
+        c.location = location.ifBlank { null }
+        c.description = notes.ifBlank { null }
+        // Règle non touchée : on garde celle de l'événement, déjà ajustée pour « et les suivants ».
+        if (c.recurrenceId == null && (original == null || rule != original.rule)) c.rrule = rule
+        c.alarms = allAlarms()
+    }
 
     companion object {
         /**

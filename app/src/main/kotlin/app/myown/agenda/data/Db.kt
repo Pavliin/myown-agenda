@@ -40,7 +40,17 @@ data class CalendarEntity(
     val showTasks: Boolean = false,
 )
 
-object Pending { const val NONE = 0; const val UPSERT = 1; const val DELETE = 2 }
+/**
+ * État d'envoi d'un objet. Les deux derniers : le serveur a refusé la modification (ou la
+ * suppression) ; on ne la renvoie plus toute seule, l'utilisateur choisit de réessayer ou d'abandonner.
+ */
+object Pending {
+    const val NONE = 0; const val UPSERT = 1; const val DELETE = 2
+    const val UPSERT_REFUSED = 3; const val DELETE_REFUSED = 4
+
+    fun refused(pending: Int) = if (pending == DELETE) DELETE_REFUSED else UPSERT_REFUSED
+    fun retried(pending: Int) = if (pending == DELETE_REFUSED) DELETE else UPSERT
+}
 
 /**
  * Un objet CalDAV (événement, éventuellement récurrent avec ses exceptions, ou tâche).
@@ -129,8 +139,13 @@ interface AgendaDao {
     @Query("SELECT * FROM objects WHERE href = :href")
     suspend fun get(href: String): CalObject?
 
-    @Query("SELECT * FROM objects WHERE pending != 0")
+    /** À envoyer au serveur. */
+    @Query("SELECT * FROM objects WHERE pending IN (1, 2)")
     suspend fun pending(): List<CalObject>
+
+    /** Refusés par le serveur, en attente d'une décision. */
+    @Query("SELECT * FROM objects WHERE pending > 2 ORDER BY summary")
+    fun observeRefused(): Flow<List<CalObject>>
 
     @Query("SELECT * FROM objects WHERE calendarUrl = :url")
     suspend fun objectsOf(url: String): List<CalObject>

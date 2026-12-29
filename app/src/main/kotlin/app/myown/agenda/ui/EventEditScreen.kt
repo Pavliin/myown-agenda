@@ -66,17 +66,7 @@ import app.myown.core.android.ui.describeRule
 import app.myown.core.android.ui.parseColor
 import app.myown.core.android.util.Dates
 import app.myown.core.ical.Alarm
-import app.myown.core.ical.ICalDate
-import app.myown.core.ical.alarms
-import app.myown.core.ical.description
-import app.myown.core.ical.dtEnd
-import app.myown.core.ical.dtStart
-import app.myown.core.ical.location
-import app.myown.core.ical.recurrenceId
-import app.myown.core.ical.rrule
-import app.myown.core.ical.summary
 import kotlinx.coroutines.launch
-import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -127,29 +117,7 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
         val url = d.calendarUrl ?: return
         scope.launch {
             val o = occ
-            vm.repo.saveEvent(existing, url, o, sc) { c ->
-                c.summary = d.title.trim().ifEmpty { tr(R.string.untitled) }
-                val oldStart = c.dtStart
-                // « Tous les événements » depuis une occurrence : on applique le décalage à la
-                // série (sinon toute la série partirait de la date de cette occurrence).
-                val start = if (sc == Scope.ALL && o?.originalStart != null && oldStart != null)
-                    oldStart.localDateTime(zone).plus(Duration.between(o.start, d.start)) else d.start
-                val end = start.plus(Duration.between(d.start, d.end))
-                if (d.allDay) {
-                    c.dtStart = ICalDate.Day(start.toLocalDate())
-                    c.dtEnd = ICalDate.Day(end.toLocalDate().plusDays(1))
-                } else {
-                    // On garde le fuseau d'origine de l'événement s'il en avait un.
-                    val z = (oldStart as? ICalDate.Zoned)?.takeIf { !it.utc }?.dateTime?.zone ?: zone
-                    c.dtStart = ICalDate.zoned(start, z)
-                    c.dtEnd = ICalDate.zoned(end, z)
-                }
-                c.remove("DURATION")
-                c.location = d.location.ifBlank { null }
-                c.description = d.notes.ifBlank { null }
-                if (c.recurrenceId == null && (sc != Scope.THIS || existing == null)) c.rrule = d.rule
-                c.alarms = d.allAlarms()
-            }
+            vm.repo.saveEvent(existing, url, o, sc) { c -> d.applyTo(c, original.takeIf { existing != null }, o, sc, zone, tr(R.string.untitled)) }
             onClose()
         }
     }
@@ -195,10 +163,7 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
             DateTimeRow(draft.start, draft.allDay, onDate = { pick = "sd" }, onTime = { pick = "st" })
             DateTimeRow(draft.end, draft.allDay, onDate = { pick = "ed" }, onTime = { pick = "et" })
             HorizontalDivider()
-            val canRecur = occ?.originalStart == null || existing == null
-            Line(Icons.Outlined.Repeat, describeRule(draft.rule), enabled = canRecur) { pick = "rr" }
-            if (!canRecur) Text(tr(R.string.the_recurrence_is_changed_on_all_events), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 64.dp, bottom = 8.dp))
+            Line(Icons.Outlined.Repeat, describeRule(draft.rule)) { pick = "rr" }
             HorizontalDivider()
             Box {
                 val cal = calendars.firstOrNull { it.url == draft.calendarUrl }
@@ -264,7 +229,8 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
         }
         "rr" -> RecurrenceDialog(draft.rule, draft.start.toLocalDate(), { pick = null }) { draft = draft.copy(rule = it); pick = null }
     }
-    if (askScope) ScopeDialog(tr(R.string.edit), onDismiss = { askScope = false }) { askScope = false; save(it) }
+    // Une nouvelle récurrence n'a pas de sens pour une seule occurrence.
+    if (askScope) ScopeDialog(tr(R.string.edit), if (draft.rule == original?.rule) Scope.entries else Scope.entries - Scope.THIS, onDismiss = { askScope = false }) { askScope = false; save(it) }
     if (confirmDiscard) AlertDialog(
         onDismissRequest = { confirmDiscard = false },
         title = { Text(tr(R.string.discard_changes)) },

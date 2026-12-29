@@ -7,11 +7,19 @@ La section « Non publié » sert de notes de version : `scripts/release.sh` la 
 
 - Dupliquer un événement : la copie s'ouvre préremplie, avec ses rappels, sans la récurrence.
 - Modifier un événement ne supprime plus ses rappels à date fixe ou calés sur la fin.
+- « Cet événement et les suivants » garde le bon nombre d'occurrences ; la récurrence d'une série se change enfin.
+- Rappels à jour même hors ligne.
+- Une modification refusée par le serveur est signalée.
+- Heures de la grille au format 12 h.
 
 <!-- en -->
 
 - Duplicate an event: the copy opens prefilled, with its reminders, without the recurrence.
 - Editing an event no longer removes its reminders set on a fixed date or relative to the end.
+- “This and following events” keeps the right number of occurrences; a series' recurrence can now be changed.
+- Reminders stay up to date offline.
+- Changes refused by the server are reported.
+- 12-hour times in the grid.
 
 ## [0.2.0] - 2026-12-18
 

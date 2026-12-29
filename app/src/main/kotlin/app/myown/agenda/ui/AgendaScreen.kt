@@ -6,6 +6,7 @@ import app.myown.agenda.R
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -108,6 +109,7 @@ import app.myown.agenda.data.AgendaRepository
 import app.myown.agenda.data.CalObject
 import app.myown.agenda.data.OccKind
 import app.myown.agenda.data.Occurrence
+import app.myown.agenda.data.Pending
 import app.myown.agenda.data.Scope
 import app.myown.agenda.data.isTaskListName
 import app.myown.core.android.ui.CalendarPalette
@@ -141,6 +143,7 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
     val range by vm.range.collectAsState()
     val calendars by vm.calendars.collectAsState()
     val sync by vm.syncState.collectAsState()
+    val refused by vm.refused.collectAsState()
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -233,6 +236,7 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
                         },
                     )
                     if (sync is AgendaRepository.SyncState.Running && calendars.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    refused.firstOrNull()?.let { o -> RefusedBanner(o, onRetry = { vm.retryRefused(o) }, onDiscard = { vm.discardRefused(o) }) }
                 }
             },
             floatingActionButton = {
@@ -280,6 +284,22 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
     if (newTask) NewTaskSheet(if (mode == ViewMode.MONTH) selected else anchor, onDismiss = { newTask = false }) { t, d, time, deadline -> vm.createTask(t, d, time, deadline) }
     newCalendar?.let { tasks ->
         NewCalendarDialog(tasks, onDismiss = { newCalendar = null }) { name, color -> vm.createCalendar(name, color, tasks) }
+    }
+}
+
+/** Une modification refusée par le serveur : elle reste affichée tant que l'utilisateur n'a pas choisi. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun RefusedBanner(o: CalObject, onRetry: () -> Unit, onDiscard: () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(start = 16.dp, top = 12.dp, end = 8.dp)) {
+        Text(
+            tr(if (o.pending == Pending.DELETE_REFUSED) R.string.deletion_refused_x else R.string.change_refused_x, o.summary.ifBlank { tr(R.string.untitled) }),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer,
+        )
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onDiscard) { Text(tr(R.string.back_to_the_server_version)) }
+            TextButton(onClick = onRetry) { Text(tr(R.string.retry)) }
+        }
     }
 }
 
@@ -391,7 +411,7 @@ private fun Info(icon: androidx.compose.ui.graphics.vector.ImageVector, text: St
 }
 
 @Composable
-fun ScopeDialog(action: String, onDismiss: () -> Unit, onPick: (Scope) -> Unit) {
+fun ScopeDialog(action: String, scopes: List<Scope> = Scope.entries, onDismiss: () -> Unit, onPick: (Scope) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.x_the_recurring_event, action)) },
@@ -399,7 +419,7 @@ fun ScopeDialog(action: String, onDismiss: () -> Unit, onPick: (Scope) -> Unit) 
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) } },
         text = {
             Column {
-                Scope.entries.forEach { s ->
+                scopes.forEach { s ->
                     Text(s.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth().clickable { onPick(s) }.padding(vertical = 14.dp))
                 }
             }
