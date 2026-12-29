@@ -76,6 +76,9 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -214,6 +217,7 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
                         Spacer(Modifier.width(12.dp))
                         Text(c.name, Modifier.weight(1f))
                         if (c.shared) Icon(Icons.Outlined.People, tr(R.string.shared), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (c.common) AdditionsToggle(c) { vm.setNotifyAdditions(c.url, it) }
                         if (c.writable) IconButton(onClick = { editCalendar = c; scope.launch { drawer.close() } }) {
                             Icon(Icons.Outlined.Edit, tr(R.string.edit_calendar_x, c.name), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -227,7 +231,9 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
                         Checkbox(c.showTasks, { vm.setShowTasks(c.url, it) })
                         Icon(Icons.Outlined.TaskAlt, null, tint = parseColor(c.color, MaterialTheme.colorScheme.primary), modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(12.dp))
-                        Text(c.name)
+                        Text(c.name, Modifier.weight(1f))
+                        // Un agenda qui a aussi des événements a déjà sa cloche plus haut.
+                        if (c.common && !c.supportsEvents) AdditionsToggle(c) { vm.setNotifyAdditions(c.url, it) }
                     }
                 }
                 if (calendars.none { isTaskListName(it.name) && it.supportsTodos }) {
@@ -329,6 +335,17 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
         // Un agenda partagé appartient à quelqu'un d'autre : on ne propose pas de le supprimer.
         CalendarDialog(tr(R.string.edit_calendar), c.name, c.color, tr(R.string.save), onDelete = if (c.shared) null else ({ vm.deleteCalendar(c.url) }),
             onDismiss = { editCalendar = null }) { name, color -> vm.editCalendar(c.url, name, color) }
+    }
+}
+
+/** Cloche d'un agenda partagé : être prévenu, ou non, de ce que les autres y ajoutent. */
+@Composable
+fun AdditionsToggle(c: CalendarEntity, onChange: (Boolean) -> Unit) {
+    IconToggleButton(c.notifyAdditions, onChange) {
+        Icon(
+            if (c.notifyAdditions) Icons.Outlined.Notifications else Icons.Outlined.NotificationsOff,
+            tr(R.string.notify_additions_x, c.name), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

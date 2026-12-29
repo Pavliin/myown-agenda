@@ -188,6 +188,8 @@ class AgendaViewModel(val app: AgendaApp) : ViewModel() {
 
     fun setVisible(url: String, v: Boolean) = viewModelScope.launch { repo.setVisible(url, v) }
 
+    fun setNotifyAdditions(url: String, v: Boolean) = viewModelScope.launch { repo.setNotifyAdditions(url, v) }
+
     fun setShowTasks(url: String, v: Boolean) = viewModelScope.launch {
         repo.setShowTasks(url, v)
         if (v) { repo.resetToken(url); repo.sync() }

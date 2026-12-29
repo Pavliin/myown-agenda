@@ -1,6 +1,8 @@
 package app.myown.agenda.data
 
 import android.content.Context
+import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -23,7 +25,11 @@ import kotlinx.coroutines.flow.Flow
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-/** Un agenda CalDAV. [showTasks] : ses tâches (VTODO) sont affichées dans l'agenda. */
+/**
+ * Un agenda CalDAV. [showTasks] : ses tâches (VTODO) sont affichées dans l'agenda.
+ * [shared] : quelqu'un le partage avec moi ; [sharedByMe] : c'est le mien, et d'autres peuvent y écrire.
+ * [notifyAdditions] : prévenir de ce que les autres y ajoutent.
+ */
 @Entity(tableName = "calendars")
 data class CalendarEntity(
     @PrimaryKey val url: String,
@@ -38,7 +44,12 @@ data class CalendarEntity(
     val position: Int,
     val visible: Boolean = true,
     val showTasks: Boolean = false,
-)
+    @ColumnInfo(defaultValue = "0") val sharedByMe: Boolean = false,
+    @ColumnInfo(defaultValue = "1") val notifyAdditions: Boolean = true,
+) {
+    /** D'autres personnes peuvent y ajouter quelque chose. */
+    val common: Boolean get() = shared || sharedByMe
+}
 
 /**
  * État d'envoi d'un objet. Les deux derniers : le serveur a refusé la modification (ou la
@@ -129,6 +140,12 @@ interface AgendaDao {
     @Query("UPDATE calendars SET showTasks = :v WHERE url = :url")
     suspend fun setShowTasks(url: String, v: Boolean)
 
+    @Query("UPDATE calendars SET notifyAdditions = :v WHERE url = :url")
+    suspend fun setNotifyAdditions(url: String, v: Boolean)
+
+    @Query("UPDATE calendars SET syncToken = :token WHERE url = :url")
+    suspend fun setSyncToken(url: String, token: String?)
+
     @Query("SELECT * FROM objects WHERE pending != 2 AND firstStart < :to AND lastEnd >= :from")
     fun observeRange(from: Long, to: Long): Flow<List<CalObject>>
 
@@ -144,6 +161,10 @@ interface AgendaDao {
 
     @Query("SELECT uid FROM objects WHERE pending != 2 AND uid IN (:uids)")
     suspend fun knownUids(uids: List<String>): List<String>
+
+    /** Tout ce que le téléphone connaît, suppressions en attente comprises. */
+    @Query("SELECT uid FROM objects")
+    suspend fun allUids(): List<String>
 
     @Query("SELECT * FROM objects WHERE href = :href")
     suspend fun get(href: String): CalObject?
@@ -173,7 +194,7 @@ interface AgendaDao {
     @Query("DELETE FROM calendars") suspend fun clearCalendars()
 }
 
-@Database(entities = [CalendarEntity::class, CalObject::class], version = 1, exportSchema = true)
+@Database(entities = [CalendarEntity::class, CalObject::class], version = 2, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2)])
 abstract class AgendaDb : RoomDatabase() {
     abstract fun dao(): AgendaDao
 

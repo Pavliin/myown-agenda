@@ -10,6 +10,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import app.myown.agenda.data.AgendaDb
 import app.myown.agenda.data.AgendaRepository
+import app.myown.agenda.data.SharedAdditions
 import app.myown.core.android.auth.AccountStore
 import app.myown.core.android.ui.UiPrefs
 import app.myown.core.android.util.ReminderHost
@@ -33,6 +34,7 @@ class AgendaApp : Application(), ReminderHost {
         super.onCreate()
         Tr.init(this)
         Reminders.ensureChannel(this, tr(R.string.event_reminders))
+        SharedAdditions.ensureChannel(this)
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) { if (store.current.value != null) repository.requestSync() }
         })
