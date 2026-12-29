@@ -148,7 +148,7 @@ private fun AppNav(app: AgendaApp, launch: MutableStateFlow<Launch?>) {
             SettingsScreen(
                 app.store, app.uiPrefs, BuildConfig.VERSION_NAME,
                 onBack = { nav.popBackStack() },
-                onLogout = { scope.launch { app.repository.clearLocal(); app.store.clear() } },
+                onLogout = { scope.launch { app.repository.clearLocal(); app.prefs.setAddresses(emptySet()); app.store.clear() } },
             ) { AgendaSettings(app, vm) }
         }
     }

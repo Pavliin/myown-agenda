@@ -5,29 +5,25 @@ La section « Non publié » sert de notes de version : `scripts/release.sh` la 
 
 ## [Non publié]
 
-- Rechercher un événement.
-- Glisser un événement (appui long) pour le déplacer.
-- Dupliquer, partager, importer un fichier .ics.
-- Annuler une suppression.
-- Widget « À venir » et raccourcis sur l'icône.
-- Un rappel ouvre son événement.
-- Changer la récurrence d'une série ; « et les suivants » garde le bon nombre d'occurrences.
-- Rappels à jour hors ligne, et conservés quand on modifie un événement.
-- Une modification refusée par le serveur est signalée.
-- Grille au format 12 h.
+- Rechercher, glisser, dupliquer, partager un événement ; annuler une suppression.
+- Importer un fichier .ics.
+- Inviter par e-mail, répondre à une invitation.
+- Renommer, recolorer ou supprimer un agenda.
+- Widget « À venir », raccourcis, rappels qui ouvrent leur événement.
+- Changer la récurrence d'une série.
+- Rappels à jour hors ligne ; refus du serveur signalés.
+- Lecteur d'écran et grands textes mieux pris en charge, heures au format 12 h.
 
 <!-- en -->
 
-- Search events.
-- Long-press and drag an event to move it.
-- Duplicate, share, import an .ics file.
-- Undo a deletion.
-- “Upcoming” widget and icon shortcuts.
-- A reminder opens its event.
-- Change a series' recurrence; “and following” keeps the right number of occurrences.
-- Reminders stay up to date offline and are kept when editing an event.
-- Changes refused by the server are reported.
-- 12-hour grid.
+- Search, drag, duplicate and share events; undo a deletion.
+- Import an .ics file.
+- Invite by email, answer an invitation.
+- Rename, recolour or delete a calendar.
+- “Upcoming” widget, shortcuts, reminders that open their event.
+- Change the recurrence of a series.
+- Reminders up to date offline; server refusals reported.
+- Better screen reader and large text support, 12-hour times.
 
 ## [0.2.0] - 2026-12-18
 

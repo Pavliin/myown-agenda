@@ -8,6 +8,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTextReplacement
+import app.myown.agenda.data.Attendee
+import app.myown.agenda.ui.AttendeesField
+import app.myown.agenda.ui.DeleteCalendarDialog
+import app.myown.agenda.ui.MonthView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -72,7 +87,7 @@ class ScreensTest {
         compose.waitForIdle()
     }
 
-    private fun drag(x: Float, y: Float) = compose.onNodeWithText("Judo").performTouchInput {
+    private fun drag(x: Float, y: Float) = compose.onNodeWithContentDescription("Judo", substring = true).performTouchInput {
         down(center); advanceEventTime(800)
         repeat(10) { moveBy(Offset(x / 10, y / 10), 20) }
         up()
@@ -196,5 +211,57 @@ class ScreensTest {
                 WidgetRow(today.plusDays(3), null), WidgetRow(today.plusDays(3), holiday), WidgetRow(today.plusDays(3), later)),
             rows,
         )
+    }
+
+    // ------------------------------------------------------------ Agendas et invités (AGE-22, 23, 25)
+
+    // L'écran de saisie du nom n'est pas testé ici : un champ de texte dans un dialogue tourne sans fin sous Robolectric.
+    @Test fun deletingACalendarNamesItAndWarns() {
+        var deleted = false
+        compose.setContent { MaterialTheme { DeleteCalendarDialog("Perso", {}) { deleted = true } } }
+        compose.onNodeWithText("Supprimer « Perso » ?").assertIsDisplayed()
+        compose.onNodeWithText("Tous ses événements", substring = true).assertIsDisplayed()
+        assertEquals(false, deleted)
+        compose.onNodeWithText("Supprimer").performClick()
+        assertEquals(true, deleted)
+    }
+
+    @Test fun invalidAddressIsRefused() {
+        var list by mutableStateOf(listOf<Attendee>())
+        compose.setContent { MaterialTheme { Column { AttendeesField(list, enabled = true, mine = setOf("moi@exemple.org")) { list = it } } } }
+        fun type(s: String) { compose.onNode(hasSetTextAction()).performTextReplacement(s); compose.onNodeWithContentDescription("Ajouter").performClick() }
+        type("ami@exemple")
+        compose.onNodeWithText("Cette adresse n'est pas valide.").assertIsDisplayed()
+        assertEquals(0, list.size)
+        type("Ami@Exemple.org")
+        assertEquals(listOf("ami@exemple.org"), list.map { it.email })
+        type("moi@exemple.org")
+        compose.onNodeWithText("Cette personne est déjà dans l'événement.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Retirer ami@exemple.org").performClick()
+        assertEquals(0, list.size)
+    }
+
+    // ------------------------------------------------------------ Accessibilité (AGE-26)
+
+    @Test fun everyDayOfTheMonthIsAnnounced() {
+        var selected: LocalDate? = null
+        val day = today.withDayOfMonth(15)
+        compose.setContent { MaterialTheme { MonthView(today, today, mapOf(day to listOf(event("Judo", day.atTime(9, 0)), event("Dentiste", day.atTime(11, 0)))), {}, { selected = it }, {}, {}) } }
+        compose.onNodeWithContentDescription("2 éléments : Judo, Dentiste", substring = true).performClick()
+        assertEquals(day, selected)
+        // Le mois voisin, déjà préparé à côté, peut montrer aussi ce jour.
+        compose.onAllNodesWithContentDescription("Aujourd'hui", substring = true).onFirst().assertIsSelected()
+    }
+
+    @Test fun eventsInTheGridAreAnnouncedWithTheirTime() {
+        timeline(1) {}
+        compose.onNodeWithContentDescription("Judo, ", substring = true).assertContentDescriptionContains("09:10 – 10:10", substring = true)
+    }
+
+    @Test @Config(fontScale = 2f) fun largeTextKeepsEveryDayAndEventAnnounced() {
+        val o = event("Judo", today.atTime(9, 0))
+        compose.setContent { MaterialTheme { MonthView(today, today, mapOf(today to listOf(o)), {}, {}, {}, {}) } }
+        compose.onAllNodesWithContentDescription("Judo", substring = true).onFirst().assertIsDisplayed()
+        compose.onNodeWithText("09:00").assertIsDisplayed()
     }
 }

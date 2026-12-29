@@ -2,6 +2,15 @@ package app.myown.agenda.ui
 
 import app.myown.core.android.util.tr
 import app.myown.agenda.R
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import app.myown.agenda.data.Attendee
+import app.myown.agenda.data.Attendees
+import app.myown.core.ical.ICalParser
+import app.myown.core.ical.master
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -92,6 +101,8 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
         mutableStateOf(EventDraft(start = s, end = s.plusMinutes(vm.app.prefs.defaultDuration.value.toLong()), calendarUrl = vm.defaultCalendar(),
             alarms = listOfNotNull(vm.app.prefs.defaultReminder.value)))
     }
+    val addresses by vm.addresses.collectAsState()
+    var canInvite by remember { mutableStateOf(true) }
     var original by remember { mutableStateOf<EventDraft?>(null) }
     var loaded by remember { mutableStateOf(href == null) }
     var pick by remember { mutableStateOf<String?>(null) }
@@ -108,7 +119,10 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
         draft = EventDraft.from(o, found, duplicate, zone) ?: return@LaunchedEffect
         original = draft
         // Copie : ni objet ni occurrence d'origine, l'enregistrement crée donc un nouvel événement.
-        if (!duplicate) { existing = o; occ = found }
+        if (!duplicate) {
+            existing = o; occ = found
+            canInvite = Attendees.canInvite(ICalParser.parse(o.ics).master("VEVENT"), addresses)
+        }
         loaded = true
     }
 
@@ -117,7 +131,7 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
         val url = d.calendarUrl ?: return
         scope.launch {
             val o = occ
-            vm.repo.saveEvent(existing, url, o, sc) { c -> d.applyTo(c, original.takeIf { existing != null }, o, sc, zone, tr(R.string.untitled)) }
+            vm.repo.saveEvent(existing, url, o, sc) { c -> d.applyTo(c, original.takeIf { existing != null }, o, sc, zone, tr(R.string.untitled), addresses.firstOrNull(), vm.app.store.current.value?.displayName) }
             onClose()
         }
     }
@@ -207,6 +221,7 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
                 }
             }
             HorizontalDivider()
+            AttendeesField(draft.attendees, enabled = canInvite && addresses.isNotEmpty(), mine = addresses) { draft = draft.copy(attendees = it) }
             Field(Icons.AutoMirrored.Outlined.Notes, draft.notes, tr(R.string.description), singleLine = false) { draft = draft.copy(notes = it) }
             Spacer(Modifier.padding(48.dp))
         }
@@ -237,6 +252,47 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
         confirmButton = { TextButton(onClick = { confirmDiscard = false; onClose() }) { Text(tr(R.string.discard)) } },
         dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(tr(R.string.keep_editing)) } },
     )
+}
+
+/** Invités : adresses à ajouter ou à retirer. Rien ne s'affiche si l'on ne peut inviter personne et qu'il n'y a pas d'invité. */
+@Composable
+internal fun AttendeesField(attendees: List<Attendee>, enabled: Boolean, mine: Set<String>, onChange: (List<Attendee>) -> Unit) {
+    if (!enabled && attendees.isEmpty()) return
+    var input by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun add() {
+        val email = input.trim().lowercase()
+        error = when {
+            email.isEmpty() -> null
+            !Attendees.isValidEmail(email) -> tr(R.string.invalid_email)
+            email in mine || attendees.any { it.email == email } -> tr(R.string.already_invited)
+            else -> { onChange(attendees + Attendee(email)); input = ""; null }
+        }
+    }
+    attendees.forEach { a ->
+        Row(Modifier.fillMaxWidth().padding(start = 64.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                Text(a.label, style = MaterialTheme.typography.bodyLarge)
+                Text(statusLabel(a.status), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (enabled) IconButton(onClick = { onChange(attendees - a) }) { Icon(Icons.Filled.Close, tr(R.string.remove_x, a.label)) }
+        }
+    }
+    if (enabled) Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.People, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(8.dp))
+        TextField(input, { input = it; error = null }, placeholder = { Text(tr(R.string.invite_by_email)) }, singleLine = true, isError = error != null,
+            supportingText = error?.let { { Text(it) } }, modifier = Modifier.weight(1f),
+            trailingIcon = { if (input.isNotBlank()) IconButton(onClick = ::add) { Icon(Icons.Filled.Add, tr(R.string.add)) } },
+            colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, errorContainerColor = Color.Transparent,
+                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { add() }))
+    }
+    HorizontalDivider()
+}
+
+fun statusLabel(status: String): String = when (status) {
+    "ACCEPTED" -> tr(R.string.accepted); "DECLINED" -> tr(R.string.declined); "TENTATIVE" -> tr(R.string.maybe); else -> tr(R.string.pending)
 }
 
 fun alarmLabel(m: Int, allDay: Boolean): String = when {

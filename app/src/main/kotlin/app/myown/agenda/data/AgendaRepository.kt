@@ -20,7 +20,12 @@ import app.myown.core.android.auth.AccountStore
 import app.myown.core.android.auth.describe
 import app.myown.core.android.util.Reminders
 import app.myown.core.dav.CalDavClient
+import app.myown.core.dav.DavClient
+import app.myown.core.dav.DavDiscovery
 import app.myown.core.dav.DavException
+import app.myown.core.dav.Ns
+import app.myown.core.dav.childElements
+import app.myown.core.dav.xmlEscape
 import app.myown.core.ical.ICalComponent
 import app.myown.core.ical.ICalDate
 import app.myown.core.ical.ICalFactory
@@ -39,6 +44,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -51,7 +57,7 @@ enum class Scope(private val labelRes: Int) {
     val label: String get() = tr(labelRes)
 }
 
-class AgendaRepository(private val context: Context, db: AgendaDb, private val store: AccountStore) {
+class AgendaRepository(private val context: Context, db: AgendaDb, private val store: AccountStore, private val onAddresses: (Set<String>) -> Unit = {}) {
     val dao = db.dao()
     private val mutex = Mutex()
     private val remindersMutex = Mutex()
@@ -136,6 +142,45 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
         sync()
         if (tasks) dao.setShowTasks(url, true)
         return url
+    }
+
+    /** Change le nom et la couleur d'un agenda, sur le serveur puis ici. Exception si le serveur refuse. */
+    suspend fun editCalendar(url: String, name: String, color: String) {
+        editCalendar(store.client() ?: return, url, name, color)
+    }
+
+    internal suspend fun editCalendar(dav: DavClient, url: String, name: String, color: String) {
+        val body = """<?xml version="1.0" encoding="utf-8"?>
+<d:propertyupdate xmlns:d="DAV:" xmlns:a="http://apple.com/ns/ical/"><d:set><d:prop><d:displayname>${name.xmlEscape()}</d:displayname><a:calendar-color>${color.xmlEscape()}</a:calendar-color></d:prop></d:set></d:propertyupdate>"""
+        val r = DavClient.multistatus(dav.request(dav.resolve(url), "PROPPATCH", body, 0)).responses.firstOrNull()
+        // La réponse est globalement un succès même quand chaque propriété est refusée.
+        if (r?.has(Ns.DAV, "displayname") != true) throw DavException(403, "PROPPATCH")
+        dao.calendars().firstOrNull { it.url == url }?.let { dao.upsertCalendar(it.copy(name = name, color = color)) }
+        UpcomingWidget.refresh(context)
+    }
+
+    /** Supprime un agenda et tout son contenu, sur le serveur puis ici. Exception si le serveur refuse. */
+    suspend fun deleteCalendar(url: String) { deleteCalendar(store.client() ?: return, url) }
+
+    internal suspend fun deleteCalendar(dav: DavClient, url: String) {
+        dav.delete(dav.resolve(url), null)
+        dao.deleteObjectsOf(url)
+        dao.deleteCalendar(url)
+        scheduleReminders()
+        UpcomingWidget.refresh(context)
+    }
+
+    /** Répond à une invitation ; le serveur prévient l'organisateur. [occ] null : pour toute la série. */
+    suspend fun respond(o: CalObject, occ: Occurrence?, mine: Set<String>, status: String) {
+        Attendees.respond(o.ics, occ?.originalStart, mine, status, zone)?.let { put(o, o.calendarUrl, it) }
+    }
+
+    /** Adresses e-mail de l'utilisateur selon le serveur (RFC 6638). Vide si son compte n'en a pas. */
+    internal suspend fun myAddresses(dav: DavClient): Set<String> {
+        val principal = DavDiscovery.principal(dav, DavDiscovery.Service.CALDAV)
+        val body = """<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="${Ns.CALDAV}"><d:prop><c:calendar-user-address-set/></d:prop></d:propfind>"""
+        return dav.propfind(principal.url, 0, body).responses.firstOrNull()?.prop(Ns.CALDAV, "calendar-user-address-set")
+            ?.childElements(Ns.DAV, "href")?.mapNotNull { Attendees.email(it.textContent) }?.toSet().orEmpty()
     }
 
     private suspend fun put(existing: CalObject?, calendarUrl: String, ics: String, uid: String? = null) {
@@ -265,6 +310,8 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
             }
             scheduleReminders()
             UpcomingWidget.refresh(context)
+            // Sert aux invitations ; un serveur qui ne le donne pas n'empêche pas la synchro.
+            try { onAddresses(myAddresses(dav)) } catch (e: IOException) { if (e is DavException && e.code == 401) throw e }
             _state.value = SyncState.Idle
             if (sentTasks) app.myown.core.android.util.SyncNudge.send(context, app.myown.core.android.util.SyncNudge.TACHES)
             return true

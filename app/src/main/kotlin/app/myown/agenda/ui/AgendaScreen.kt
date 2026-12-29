@@ -3,6 +3,12 @@ package app.myown.agenda.ui
 import app.myown.core.android.util.Tr
 import app.myown.core.android.util.tr
 import app.myown.agenda.R
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import app.myown.agenda.data.Attendees
+import app.myown.agenda.data.CalendarEntity
 import android.content.ClipData
 import android.content.Context
 import androidx.core.content.FileProvider
@@ -164,6 +170,7 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
     var move by remember { mutableStateOf<Pair<Occurrence, LocalDateTime>?>(null) }
     var newTask by remember { mutableStateOf(false) }
     var newCalendar by remember { mutableStateOf<Boolean?>(null) }
+    var editCalendar by remember { mutableStateOf<CalendarEntity?>(null) }
     var goTo by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
@@ -207,6 +214,9 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
                         Spacer(Modifier.width(12.dp))
                         Text(c.name, Modifier.weight(1f))
                         if (c.shared) Icon(Icons.Outlined.People, tr(R.string.shared), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (c.writable) IconButton(onClick = { editCalendar = c; scope.launch { drawer.close() } }) {
+                            Icon(Icons.Outlined.Edit, tr(R.string.edit_calendar_x, c.name), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
                 Text(tr(R.string.tasks_shown), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp))
@@ -312,7 +322,13 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
     )
     if (newTask) NewTaskSheet(if (mode == ViewMode.MONTH) selected else anchor, onDismiss = { newTask = false }) { t, d, time, deadline -> vm.createTask(t, d, time, deadline) }
     newCalendar?.let { tasks ->
-        NewCalendarDialog(tasks, onDismiss = { newCalendar = null }) { name, color -> vm.createCalendar(name, color, tasks) }
+        CalendarDialog(if (tasks) tr(R.string.new_task_list) else tr(R.string.new_calendar), if (tasks) tr(R.string.tasks) else "", null, tr(R.string.create),
+            onDismiss = { newCalendar = null }) { name, color -> vm.createCalendar(name, color, tasks) }
+    }
+    editCalendar?.let { c ->
+        // Un agenda partagé appartient à quelqu'un d'autre : on ne propose pas de le supprimer.
+        CalendarDialog(tr(R.string.edit_calendar), c.name, c.color, tr(R.string.save), onDelete = if (c.shared) null else ({ vm.deleteCalendar(c.url) }),
+            onDismiss = { editCalendar = null }) { name, color -> vm.editCalendar(c.url, name, color) }
     }
 }
 
@@ -342,6 +358,8 @@ fun OccurrenceSheet(vm: AgendaViewModel, occ: Occurrence, onDismiss: () -> Unit,
     val cal = calendars.firstOrNull { it.url == occ.calendarUrl }
     var obj by remember { mutableStateOf<CalObject?>(null) }
     var askScope by remember { mutableStateOf(false) }
+    var answer by remember { mutableStateOf<String?>(null) }
+    val addresses by vm.addresses.collectAsState()
     LaunchedEffect(occ.href) { obj = vm.obj(occ.href) }
     val comp = remember(obj) {
         obj?.let { o ->
@@ -371,14 +389,18 @@ fun OccurrenceSheet(vm: AgendaViewModel, occ: Occurrence, onDismiss: () -> Unit,
             }
             cal?.let { Info(Icons.Outlined.Event, it.name + (it.owner?.takeIf { _ -> it.shared }?.let { o -> tr(R.string.shared_by_x, o) } ?: "")) }
             comp?.alarms?.takeIf { it.isNotEmpty() }?.let { al -> Info(Icons.Outlined.Alarm, al.joinToString(", ") { describeAlarm(it.trigger) }) }
-            comp?.props("ATTENDEE")?.takeIf { it.isNotEmpty() }?.let { atts ->
-                Info(Icons.Outlined.People, atts.joinToString("\n") { a ->
-                    val name = a.param("CN")?.trim('"') ?: a.value.removePrefix("mailto:").removePrefix("MAILTO:")
-                    val st = when (a.param("PARTSTAT")?.uppercase()) { "ACCEPTED" -> tr(R.string.accepted); "DECLINED" -> tr(R.string.declined); "TENTATIVE" -> tr(R.string.maybe); else -> tr(R.string.pending) }
-                    "$name ($st)"
-                })
+            comp?.let(Attendees::of)?.takeIf { it.isNotEmpty() }?.let { atts ->
+                Info(Icons.Outlined.People, atts.joinToString("\n") { "${it.label} (${statusLabel(it.status)})" })
             }
             comp?.description?.takeIf { it.isNotBlank() }?.let { Info(Icons.AutoMirrored.Outlined.Notes, it) }
+            if (writable && occ.kind == OccKind.EVENT) comp?.let { Attendees.invitation(it, addresses) }?.let { me ->
+                Text(tr(R.string.your_answer), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("ACCEPTED" to R.string.accept, "TENTATIVE" to R.string.maybe_answer, "DECLINED" to R.string.decline).forEach { (status, label) ->
+                        FilterChip(me.status == status, { if (occ.recurring) answer = status else { vm.respond(occ, Scope.ALL, status); onDismiss() } }, { Text(tr(label)) })
+                    }
+                }
+            }
             Spacer(Modifier.height(16.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (occ.kind == OccKind.EVENT && writable) {
@@ -406,6 +428,10 @@ fun OccurrenceSheet(vm: AgendaViewModel, occ: Occurrence, onDismiss: () -> Unit,
                 }
             }
         }
+    }
+    // Couper une série en deux est réservé à l'organisateur : on répond pour cette fois ou pour toutes.
+    answer?.let { status ->
+        ScopeDialog(tr(R.string.answer), listOf(Scope.THIS, Scope.ALL), onDismiss = { answer = null }) { s -> answer = null; vm.respond(occ, s, status); onDismiss() }
     }
     if (askScope) ScopeDialog(tr(R.string.delete), onDismiss = { askScope = false }) { s ->
         askScope = false
@@ -511,26 +537,48 @@ fun NewTaskSheet(day: LocalDate, onDismiss: () -> Unit, onCreate: (String, Local
     }
 }
 
+/** Créer un agenda, ou changer le nom et la couleur d'un agenda existant ([onDelete] : et le supprimer). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun NewCalendarDialog(tasks: Boolean, onDismiss: () -> Unit, onCreate: (String, String) -> Unit) {
-    var name by remember { mutableStateOf(if (tasks) tr(R.string.tasks) else "") }
-    var color by remember { mutableStateOf(CalendarPalette.first()) }
+fun CalendarDialog(title: String, initialName: String, initialColor: String?, action: String, onDelete: (() -> Unit)? = null, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    var name by remember { mutableStateOf(initialName) }
+    var color by remember { mutableStateOf(initialColor ?: CalendarPalette.first()) }
+    var confirm by remember { mutableStateOf(false) }
+    // La couleur actuelle vient peut-être d'une autre appli : on la garde proposée.
+    val palette = remember { if (CalendarPalette.any { it.equals(color, true) }) CalendarPalette else listOf(color) + CalendarPalette }
+    if (confirm) {
+        DeleteCalendarDialog(initialName, onDismiss) { onDelete?.invoke(); onDismiss() }
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (tasks) tr(R.string.new_task_list) else tr(R.string.new_calendar)) },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name.trim(), color); onDismiss() }) { Text(tr(R.string.create)) } },
+        title = { Text(title) },
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave(name.trim(), color); onDismiss() }) { Text(action) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) } },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(name, { name = it }, label = { Text(tr(R.string.name)) }, singleLine = true)
                 FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CalendarPalette.forEach { c ->
-                        IconButton(onClick = { color = c }, modifier = Modifier.size(36.dp)) { ColorDot(parseColor(c, MaterialTheme.colorScheme.primary), if (c == color) 30.dp else 22.dp) }
+                    palette.forEachIndexed { i, c ->
+                        IconButton(onClick = { color = c }, modifier = Modifier.size(40.dp).semantics { contentDescription = tr(R.string.colour_x, i + 1); selected = c == color }) {
+                            ColorDot(parseColor(c, MaterialTheme.colorScheme.primary), if (c == color) 32.dp else 22.dp)
+                        }
                     }
                 }
+                if (onDelete != null) TextButton(onClick = { confirm = true }, modifier = Modifier.padding(top = 8.dp)) { Text(tr(R.string.delete_the_calendar), color = MaterialTheme.colorScheme.error) }
             }
         },
+    )
+}
+
+@Composable
+fun DeleteCalendarDialog(name: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr(R.string.delete_calendar_x, name)) },
+        text = { Text(tr(R.string.delete_calendar_warning)) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(tr(R.string.delete), color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) } },
     )
 }
 

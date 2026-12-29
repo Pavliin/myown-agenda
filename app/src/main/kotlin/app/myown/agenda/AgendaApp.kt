@@ -26,7 +26,7 @@ class AgendaApp : Application(), ReminderHost {
     val uiPrefs by lazy { UiPrefs(this) }
     val prefs by lazy { AgendaPrefs(this) }
     val db by lazy { AgendaDb.create(this) }
-    val repository by lazy { AgendaRepository(this, db, store) }
+    val repository by lazy { AgendaRepository(this, db, store, prefs::setAddresses) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
@@ -56,6 +56,10 @@ class AgendaPrefs(context: Context) {
     val defaultDuration = MutableStateFlow(p.getInt("duration", 60))
     val defaultReminder = MutableStateFlow(p.getInt("reminder", 15).takeIf { it >= 0 })
 
+    /** Adresses e-mail de l'utilisateur, données par le serveur, pour reconnaître ses invitations. */
+    val addresses = MutableStateFlow(p.getStringSet("addresses", null)?.toSet().orEmpty())
+
+    fun setAddresses(a: Set<String>) { p.edit().putStringSet("addresses", a).apply(); addresses.value = a }
     fun setViewMode(m: ViewMode) { p.edit().putString("view", m.name).apply(); viewMode.value = m }
     fun setDefaultCalendar(u: String?) { p.edit().putString("defaultCalendar", u).apply(); defaultCalendar.value = u }
     fun setDefaultDuration(m: Int) { p.edit().putInt("duration", m).apply(); defaultDuration.value = m }

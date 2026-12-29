@@ -17,6 +17,7 @@ import app.myown.agenda.data.Scope
 import app.myown.core.android.auth.AccountStore
 import app.myown.core.dav.CalDavClient
 import app.myown.core.dav.DavClient
+import app.myown.core.dav.DavException
 import app.myown.core.dav.NcAccount
 import app.myown.core.ical.Alarm
 import app.myown.core.ical.ICalDate
@@ -251,5 +252,39 @@ class RepositoryTest {
         // L'UID vient d'ailleurs : il ne doit pas changer l'adresse d'enregistrement.
         assertEquals(url, only().href.substringBeforeLast('/') + "/")
         assertEquals(Pending.UPSERT, only().pending)
+    }
+
+    // ------------------------------------------------------------ Modifier et supprimer un agenda (AGE-22, AGE-23)
+
+    private fun dav() = DavClient(NcAccount(server.url("/").toString(), "u", "p"), "test")
+
+    private fun propstat(status: String) = MockResponse().setResponseCode(207).setBody(
+        """<d:multistatus xmlns:d="DAV:"><d:response><d:href>/cal/perso/</d:href><d:propstat><d:prop><d:displayname/></d:prop><d:status>HTTP/1.1 $status</d:status></d:propstat></d:response></d:multistatus>""")
+
+    @Test fun renamedCalendarKeepsServerAnswer() = runBlocking {
+        server.enqueue(propstat("200 OK"))
+        repo.editCalendar(dav(), url, "Famille & amis", "#112233")
+        assertEquals("Famille & amis" to "#112233", repo.dao.calendars().single().let { it.name to it.color })
+        val sent = server.takeRequest()
+        assertEquals("PROPPATCH", sent.method)
+        assertTrue(sent.body.readUtf8().contains("Famille &amp; amis"))
+
+        // Refus caché dans une réponse globalement réussie.
+        server.enqueue(propstat("403 Forbidden"))
+        assertTrue(runCatching { repo.editCalendar(dav(), url, "Autre", "#112233") }.exceptionOrNull() is DavException)
+        assertEquals("Famille & amis", repo.dao.calendars().single().name)
+    }
+
+    @Test fun deletedCalendarTakesItsEventsAndReminders() = runBlocking {
+        create()
+        server.enqueue(MockResponse().setResponseCode(403))
+        assertTrue(runCatching { repo.deleteCalendar(dav(), url) }.isFailure)
+        assertEquals(1, alarms().size)
+
+        server.enqueue(MockResponse().setResponseCode(204))
+        repo.deleteCalendar(dav(), url)
+        assertTrue(repo.dao.calendars().isEmpty())
+        assertTrue(repo.dao.objectsOf(url).isEmpty())
+        assertTrue(alarms().isEmpty())
     }
 }
