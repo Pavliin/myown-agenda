@@ -5,6 +5,8 @@ La section « Non publié » sert de notes de version : `scripts/release.sh` la 
 
 ## [Non publié]
 
+## [0.3.0] - 2026-12-29
+
 - Notification des ajouts dans un agenda partagé (cloche dans le menu).
 - Rechercher, glisser, dupliquer, partager un événement ; annuler une suppression.
 - Importer un fichier .ics.

@@ -1,0 +1,9 @@
+- Notification of additions to shared calendars (bell in the menu).
+- Search, drag, duplicate and share events; undo a deletion.
+- Import an .ics file.
+- Invite by email, answer an invitation.
+- Rename, recolour or delete a calendar.
+- “Upcoming” widget, shortcuts, reminders that open their event.
+- Change the recurrence of a series.
+- Reminders up to date offline; server refusals reported.
+- Better accessibility, 12-hour times.

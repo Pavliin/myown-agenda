@@ -1,0 +1,9 @@
+- Notification des ajouts dans un agenda partagé (cloche dans le menu).
+- Rechercher, glisser, dupliquer, partager un événement ; annuler une suppression.
+- Importer un fichier .ics.
+- Inviter par e-mail, répondre à une invitation.
+- Renommer, recolorer ou supprimer un agenda.
+- Widget « À venir », raccourcis, rappels qui ouvrent leur événement.
+- Changer la récurrence d'une série.
+- Rappels à jour hors ligne ; refus du serveur signalés.
+- Accessibilité améliorée, format 12 h.
