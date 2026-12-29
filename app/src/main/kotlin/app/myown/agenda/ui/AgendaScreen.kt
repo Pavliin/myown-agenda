@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Event
@@ -132,7 +133,7 @@ import java.time.temporal.TemporalAdjusters
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, start: LocalDateTime?) -> Unit, onSettings: () -> Unit) {
+fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, start: LocalDateTime?) -> Unit, onDuplicate: (href: String, occKey: String) -> Unit, onSettings: () -> Unit) {
     val mode by vm.mode.collectAsState()
     val anchor by vm.anchor.collectAsState()
     val selected by vm.selectedDay.collectAsState()
@@ -269,7 +270,7 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
         }
     }
 
-    detail?.let { occ -> OccurrenceSheet(vm, occ, onDismiss = { detail = null }, onEdit = { detail = null; onEdit(occ.href, occ.key, null) }) }
+    detail?.let { occ -> OccurrenceSheet(vm, occ, onDismiss = { detail = null }, onEdit = { detail = null; onEdit(occ.href, occ.key, null) }, onDuplicate = { detail = null; onDuplicate(occ.href, occ.key) }) }
     if (goTo) GoToDialog(
         initial = if (mode == ViewMode.MONTH) selected else anchor,
         onDismiss = { goTo = false },
@@ -285,7 +286,7 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
 /** Détail d'une occurrence (événement ou tâche) avec ses actions. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun OccurrenceSheet(vm: AgendaViewModel, occ: Occurrence, onDismiss: () -> Unit, onEdit: () -> Unit) {
+fun OccurrenceSheet(vm: AgendaViewModel, occ: Occurrence, onDismiss: () -> Unit, onEdit: () -> Unit, onDuplicate: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val calendars by vm.calendars.collectAsState()
@@ -333,6 +334,9 @@ fun OccurrenceSheet(vm: AgendaViewModel, occ: Occurrence, onDismiss: () -> Unit,
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (occ.kind == OccKind.EVENT && writable) {
                     FilledTonalButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.edit)) }
+                    OutlinedButton(onClick = onDuplicate) {
+                        Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.duplicate))
+                    }
                     OutlinedButton(onClick = { if (occ.recurring) askScope = true else scope.launch { obj?.let { vm.repo.deleteEvent(it, occ, Scope.ALL) }; onDismiss() } }) {
                         Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.delete))
                     }

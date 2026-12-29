@@ -82,18 +82,22 @@ private fun AppNav(app: AgendaApp) {
                 onEdit = { href, occ, start ->
                     nav.navigate("edit?href=${href?.let(::enc) ?: ""}&occ=${occ?.let(::enc) ?: ""}&start=${start?.toString() ?: ""}")
                 },
+                onDuplicate = { href, occ ->
+                    nav.navigate("edit?href=${enc(href)}&occ=${enc(occ)}&duplicate=true")
+                },
                 onSettings = { nav.navigate("settings") },
             )
         }
         composable(
-            "edit?href={href}&occ={occ}&start={start}",
-            arguments = listOf("href", "occ", "start").map { n -> navArgument(n) { type = NavType.StringType; nullable = true; defaultValue = null } },
+            "edit?href={href}&occ={occ}&start={start}&duplicate={duplicate}",
+            arguments = listOf("href", "occ", "start", "duplicate").map { n -> navArgument(n) { type = NavType.StringType; nullable = true; defaultValue = null } },
         ) { e ->
             EventEditScreen(
                 vm,
                 e.arguments?.getString("href")?.ifEmpty { null },
                 e.arguments?.getString("occ")?.ifEmpty { null },
                 e.arguments?.getString("start")?.ifEmpty { null }?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() },
+                duplicate = e.arguments?.getString("duplicate") == "true",
                 onClose = { nav.popBackStack() },
             )
         }

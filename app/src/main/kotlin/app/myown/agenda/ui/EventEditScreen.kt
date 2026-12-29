@@ -67,16 +67,11 @@ import app.myown.core.android.ui.parseColor
 import app.myown.core.android.util.Dates
 import app.myown.core.ical.Alarm
 import app.myown.core.ical.ICalDate
-import app.myown.core.ical.ICalParser
-import app.myown.core.ical.RRule
 import app.myown.core.ical.alarms
 import app.myown.core.ical.description
 import app.myown.core.ical.dtEnd
 import app.myown.core.ical.dtStart
-import app.myown.core.ical.eventDuration
 import app.myown.core.ical.location
-import app.myown.core.ical.master
-import app.myown.core.ical.overrides
 import app.myown.core.ical.recurrenceId
 import app.myown.core.ical.rrule
 import app.myown.core.ical.summary
@@ -87,24 +82,15 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 
-private data class EventDraft(
-    val title: String = "",
-    val allDay: Boolean = false,
-    val start: LocalDateTime,
-    val end: LocalDateTime,
-    val location: String = "",
-    val notes: String = "",
-    val calendarUrl: String?,
-    val rule: RRule? = null,
-    val alarms: List<Int> = emptyList(), // minutes avant le début
-)
-
 private val ALARM_CHOICES = listOf(0, 5, 10, 15, 30, 60, 120, 1440, 2880)
 
-/** Édition ou création d'un événement. [occKey] désigne l'occurrence ouverte d'une série. */
+/**
+ * Édition ou création d'un événement. [occKey] désigne l'occurrence ouverte d'une série.
+ * [duplicate] : [href] sert de modèle, sans sa récurrence ; un nouvel événement est créé à l'enregistrement.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initialStart: LocalDateTime?, onClose: () -> Unit) {
+fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initialStart: LocalDateTime?, duplicate: Boolean = false, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val zone = ZoneId.systemDefault()
     val calendars by vm.calendars.collectAsState()
@@ -128,22 +114,11 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
     LaunchedEffect(href) {
         if (href == null) { focus.requestFocus(); return@LaunchedEffect }
         val o = vm.obj(href) ?: run { onClose(); return@LaunchedEffect }
-        existing = o
         val found = vm.occurrences.value.firstOrNull { it.key == occKey }
-        occ = found
-        val root = ICalParser.parse(o.ics)
-        val master = root.master("VEVENT") ?: return@LaunchedEffect
-        val comp = found?.originalStart?.let { rid -> root.overrides("VEVENT").firstOrNull { it.recurrenceId?.localDateTime(zone) == rid.localDateTime(zone) } } ?: master
-        val s = found?.start ?: comp.dtStart!!.localDateTime(zone)
-        val dur = comp.eventDuration(zone)
-        val allDay = comp.dtStart?.isAllDay == true
-        draft = EventDraft(
-            title = comp.summary ?: "", allDay = allDay, start = s,
-            end = if (allDay) s.plus(dur).minusDays(1) else s.plus(dur),
-            location = comp.location ?: "", notes = comp.description ?: "", calendarUrl = o.calendarUrl,
-            rule = master.rrule, alarms = comp.alarms.filter { !it.relatedToEnd && it.absolute == null }.map { (-it.trigger.toMinutes()).toInt() },
-        )
+        draft = EventDraft.from(o, found, duplicate, zone) ?: return@LaunchedEffect
         original = draft
+        // Copie : ni objet ni occurrence d'origine, l'enregistrement crée donc un nouvel événement.
+        if (!duplicate) { existing = o; occ = found }
         loaded = true
     }
 
@@ -173,7 +148,7 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
                 c.location = d.location.ifBlank { null }
                 c.description = d.notes.ifBlank { null }
                 if (c.recurrenceId == null && (sc != Scope.THIS || existing == null)) c.rrule = d.rule
-                c.alarms = d.alarms.map { Alarm(Duration.ofMinutes(-it.toLong())) }
+                c.alarms = d.allAlarms()
             }
             onClose()
         }
@@ -185,11 +160,19 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
         if (existing != null && o?.originalStart != null) askScope = true else save(Scope.ALL)
     }
 
-    BackHandler { if (draft != original && draft.title.isNotBlank()) trySave() else onClose() }
+    BackHandler {
+        when {
+            draft == original -> onClose()
+            // Une copie n'est créée que par « Enregistrer », jamais par le retour.
+            duplicate -> confirmDiscard = true
+            draft.title.isNotBlank() -> trySave()
+            else -> onClose()
+        }
+    }
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text(if (href == null) tr(R.string.new_event) else tr(R.string.edit)) },
+            title = { Text(if (duplicate) tr(R.string.duplicate) else if (href == null) tr(R.string.new_event) else tr(R.string.edit)) },
             navigationIcon = { IconButton(onClick = { if (draft != original && href != null) confirmDiscard = true else onClose() }) { Icon(Icons.Filled.Close, tr(R.string.close)) } },
             actions = { TextButton(enabled = loaded && draft.calendarUrl != null, onClick = { trySave() }) { Text(tr(R.string.save)) } },
         )
@@ -242,8 +225,16 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
                     IconButton(onClick = { draft = draft.copy(alarms = draft.alarms - m) }) { Icon(Icons.Filled.Close, tr(R.string.remove)) }
                 }
             }
+            draft.otherAlarms.forEach { a ->
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Alarm, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(24.dp))
+                    Text(otherAlarmLabel(a, zone), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    IconButton(onClick = { draft = draft.copy(otherAlarms = draft.otherAlarms - a) }) { Icon(Icons.Filled.Close, tr(R.string.remove)) }
+                }
+            }
             Box {
-                Line(Icons.Outlined.Alarm, tr(R.string.add_a_reminder), muted = true, showIcon = draft.alarms.isEmpty()) { alarmMenu = true }
+                Line(Icons.Outlined.Alarm, tr(R.string.add_a_reminder), muted = true, showIcon = draft.alarms.isEmpty() && draft.otherAlarms.isEmpty()) { alarmMenu = true }
                 DropdownMenu(alarmMenu, { alarmMenu = false }) {
                     ALARM_CHOICES.filter { it !in draft.alarms }.forEach { m ->
                         DropdownMenuItem(text = { Text(alarmLabel(m, draft.allDay)) }, onClick = { draft = draft.copy(alarms = draft.alarms + m); alarmMenu = false })
@@ -257,8 +248,7 @@ fun EventEditScreen(vm: AgendaViewModel, href: String?, occKey: String?, initial
     }
 
     fun shift(newStart: LocalDateTime) {
-        val len = Duration.between(draft.start, draft.end)
-        draft = draft.copy(start = newStart, end = newStart.plus(len))
+        draft = draft.movedTo(newStart, moveFixedAlarms = duplicate, zone)
     }
     when (pick) {
         "sd" -> DatePickerModal(draft.start.toLocalDate(), { pick = null }) { shift(it.atTime(draft.start.toLocalTime())) }
@@ -290,6 +280,17 @@ fun alarmLabel(m: Int, allDay: Boolean): String = when {
     m < 60 -> tr(R.string.x_minutes_before, m)
     m % 1440 == 0 -> tr(R.string.x_days_before, m / 1440)
     else -> tr(R.string.x_h_before, m / 60)
+}
+
+/** Rappel à date fixe, ou calé sur la fin : affiché et supprimable, mais pas proposé à l'ajout. */
+private fun otherAlarmLabel(a: Alarm, zone: ZoneId): String {
+    a.absolute?.localDateTime(zone)?.let { return tr(R.string.reminder_on_x_at_y, Dates.long(it.toLocalDate()), Dates.time(it.toLocalTime())) }
+    val m = a.trigger.toMinutes()
+    return when {
+        m == 0L -> tr(R.string.at_the_end)
+        m < 0 -> tr(R.string.x_min_before_the_end, -m)
+        else -> tr(R.string.x_min_after_the_end, m)
+    }
 }
 
 @Composable
