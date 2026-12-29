@@ -102,4 +102,33 @@
     <string name="deletion_refused_x">Le serveur a refusé de supprimer « %1$s ».</string>
     <string name="back_to_the_server_version">Revenir à la version du serveur</string>
     <string name="retry">Réessayer</string>
+    <plurals name="import_count">
+        <item quantity="one">%d nouvel événement</item>
+        <item quantity="many">%d nouveaux événements</item>
+        <item quantity="other">%d nouveaux événements</item>
+    </plurals>
+    <plurals name="import_done">
+        <item quantity="one">%d événement ajouté</item>
+        <item quantity="many">%d événements ajoutés</item>
+        <item quantity="other">%d événements ajoutés</item>
+    </plurals>
+    <string name="search">Rechercher</string>
+    <string name="search_hint">Rechercher un événement ou une tâche</string>
+    <string name="no_result">Aucun résultat</string>
+    <string name="back">Retour</string>
+    <string name="clear">Effacer</string>
+    <string name="event_no_longer_exists">Cet événement n\'existe plus.</string>
+    <string name="x_deleted">« %1$s » supprimé</string>
+    <string name="undo">Annuler</string>
+    <string name="move">Déplacer</string>
+    <string name="share">Partager</string>
+    <string name="add">Ajouter</string>
+    <string name="import_events">Importer des événements</string>
+    <string name="import_unreadable">Ce fichier n\'est pas un fichier d\'agenda lisible.</string>
+    <string name="import_empty">Ce fichier ne contient aucun événement.</string>
+    <string name="import_all_known">Tout est déjà dans l\'agenda</string>
+    <string name="already_there">Déjà dans l\'agenda</string>
+    <string name="no_writable_calendar">Aucun agenda où ajouter des événements</string>
+    <string name="widget_upcoming">À venir</string>
+    <string name="widget_upcoming_description">Prochains événements et tâches, jour par jour</string>
 </resources>

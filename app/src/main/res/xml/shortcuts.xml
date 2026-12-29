@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_event"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/new_event">
+        <intent
+            android:action="app.myown.agenda.action.NEW_EVENT"
+            android:targetPackage="app.myown.agenda"
+            android:targetClass="app.myown.agenda.ui.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="today"
+        android:icon="@drawable/ic_shortcut_today"
+        android:shortcutShortLabel="@string/today">
+        <intent
+            android:action="app.myown.agenda.action.TODAY"
+            android:targetPackage="app.myown.agenda"
+            android:targetClass="app.myown.agenda.ui.MainActivity" />
+    </shortcut>
+</shortcuts>

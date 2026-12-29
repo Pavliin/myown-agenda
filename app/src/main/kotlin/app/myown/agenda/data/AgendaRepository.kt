@@ -15,6 +15,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.myown.agenda.AgendaApp
+import app.myown.agenda.widget.UpcomingWidget
 import app.myown.core.android.auth.AccountStore
 import app.myown.core.android.auth.describe
 import app.myown.core.android.util.Reminders
@@ -125,8 +126,8 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
         put(o, o.calendarUrl, cal.serialize())
     }
 
-    suspend fun setVisible(url: String, v: Boolean) { dao.setVisible(url, v); scheduleReminders() }
-    suspend fun setShowTasks(url: String, v: Boolean) = dao.setShowTasks(url, v)
+    suspend fun setVisible(url: String, v: Boolean) { dao.setVisible(url, v); scheduleReminders(); UpcomingWidget.refresh(context) }
+    suspend fun setShowTasks(url: String, v: Boolean) { dao.setShowTasks(url, v); UpcomingWidget.refresh(context) }
 
     suspend fun createCalendar(name: String, color: String, tasks: Boolean): String? {
         val dav = store.client() ?: return null
@@ -139,10 +140,43 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
 
     private suspend fun put(existing: CalObject?, calendarUrl: String, ics: String, uid: String? = null) {
         val parsedUid = uid ?: ICalParser.parse(ics).components.firstOrNull { it.name == "VEVENT" || it.name == "VTODO" }?.value("UID")
-        val href = existing?.href ?: (calendarUrl + parsedUid + ".ics")
+        val href = existing?.href ?: (calendarUrl + fileName(parsedUid) + ".ics")
         val o = CalObject.from(href, calendarUrl, existing?.etag, ics, existing?.baseIcs, Pending.UPSERT) ?: return
         dao.upsert(o)
         changedLocally()
+    }
+
+    /** Un UID venu d'ailleurs peut contenir n'importe quoi : seul un nom sûr va dans l'adresse. */
+    private fun fileName(uid: String?): String = when {
+        uid == null -> UUID.randomUUID().toString()
+        uid.matches(Regex("[A-Za-z0-9_-][A-Za-z0-9@._-]{0,150}")) -> uid
+        else -> UUID.nameUUIDFromBytes(uid.toByteArray()).toString()
+    }
+
+    /** Ajoute les événements d'un fichier .ics, sauf ceux déjà présents. Renvoie le nombre ajouté. */
+    suspend fun import(events: List<ImportedEvent>, calendarUrl: String): Int {
+        val known = knownUids(events)
+        val new = events.filter { it.uid !in known }
+        new.forEach { e ->
+            CalObject.from(calendarUrl + fileName(e.uid) + ".ics", calendarUrl, null, e.ics, null, Pending.UPSERT)?.let { dao.upsert(it) }
+        }
+        if (new.isNotEmpty()) changedLocally()
+        return new.size
+    }
+
+    suspend fun knownUids(events: List<ImportedEvent>): Set<String> =
+        events.map { it.uid }.chunked(500).flatMap { dao.knownUids(it) }.toSet()
+
+    /** Événements et tâches datées dont le titre contient [query], sans tenir compte des accents ni des majuscules. */
+    suspend fun search(query: String): List<Occurrence> {
+        val q = query.trim().folded()
+        if (q.isEmpty()) return emptyList()
+        val today = LocalDate.now()
+        val cals = dao.calendars().filter { it.visible }.associateBy { it.url }
+        val found = dao.titles().filter { q in it.summary.folded() }.map { it.href }.chunked(500).flatMap { dao.byHrefs(it) }
+        val (next, past) = found.mapNotNull { o -> cals[o.calendarUrl]?.let { expander.closest(o, it, today) } }.partition { it.endDate >= today }
+        // D'abord ce qui vient, puis le passé en commençant par le plus récent.
+        return (next.sortedBy { it.start } + past.sortedByDescending { it.start }).take(200)
     }
 
     private suspend fun markDeleted(o: CalObject) {
@@ -150,7 +184,15 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
         changedLocally()
     }
 
-    suspend fun restore(o: CalObject) { dao.upsert(o.copy(pending = Pending.UPSERT)); changedLocally() }
+    /**
+     * Annule une suppression, quelle que soit la portée : [before] est l'objet tel qu'il était. Si la
+     * suppression est déjà partie, l'événement est renvoyé au serveur.
+     */
+    suspend fun undoDelete(before: CalObject) {
+        val now = dao.get(before.href)
+        dao.upsert(before.copy(etag = now?.etag, baseIcs = now?.baseIcs, pending = Pending.UPSERT))
+        changedLocally()
+    }
 
     /** Renvoie au serveur une modification qu'il a refusée. */
     suspend fun retryRefused(o: CalObject) { dao.upsert(o.copy(pending = Pending.retried(o.pending))); requestSync() }
@@ -168,9 +210,10 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
     private suspend fun changedLocally() {
         scheduleReminders()
         requestSync()
+        UpcomingWidget.refresh(context)
     }
 
-    suspend fun clearLocal() { dao.clearObjects(); dao.clearCalendars(); Reminders.replaceAll(context, emptyList()) }
+    suspend fun clearLocal() { dao.clearObjects(); dao.clearCalendars(); Reminders.replaceAll(context, emptyList()); UpcomingWidget.refresh(context) }
 
     // ------------------------------------------------------------ Synchronisation
 
@@ -221,6 +264,7 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
                 dao.upsertCalendar(c.copy(syncToken = res.newToken ?: c.syncToken))
             }
             scheduleReminders()
+            UpcomingWidget.refresh(context)
             _state.value = SyncState.Idle
             if (sentTasks) app.myown.core.android.util.SyncNudge.send(context, app.myown.core.android.util.SyncNudge.TACHES)
             return true
@@ -242,7 +286,10 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
             try {
                 if (o.pending == Pending.DELETE) {
                     try { cal.delete(o.href, o.etag) } catch (e: DavException) { if (e.code == 412) cal.delete(o.href, null) else throw e }
-                    dao.delete(o.href)
+                    // Suppression annulée pendant l'envoi : l'événement est à recréer.
+                    val now = dao.get(o.href)
+                    if (now == null || now.pending == Pending.DELETE) dao.delete(o.href)
+                    else dao.upsert(now.copy(etag = null, baseIcs = null, pending = Pending.UPSERT))
                     continue
                 }
                 val etag = try {
@@ -286,16 +333,21 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
                 val base = if (a.relatedToEnd) occ.end else occ.start
                 val at = a.absolute?.epochMillis(zone) ?: (if (occ.allDay) base.toLocalDate().atTime(9, 0) else base).plus(a.trigger).atZone(zone).toInstant().toEpochMilli()
                 val whenText = if (occ.allDay) tr(R.string.all_day) else app.myown.core.android.util.Dates.time(occ.start.toLocalTime())
-                list += Reminders.Reminder("${occ.key}#$i", at, occ.title, whenText + (occ.location?.let { " · $it" } ?: ""), occ.href)
+                list += Reminders.Reminder("${occ.key}#$i", at, occ.title, whenText + (occ.location?.let { " · $it" } ?: ""), occ.key)
             }
         }
         Reminders.replaceAll(context, list)
     }
 }
 
+private val ACCENTS = Regex("\\p{M}")
+
+/** En minuscules et sans accents, pour comparer. */
+internal fun String.folded(): String = java.text.Normalizer.normalize(lowercase(), java.text.Normalizer.Form.NFD).replace(ACCENTS, "")
+
 /** « Tâches », « Taches », « Tasks »… : la liste dont les tâches s'affichent par défaut. */
 fun isTaskListName(name: String): Boolean {
-    val n = java.text.Normalizer.normalize(name.trim().lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
+    val n = name.trim().folded()
     return n == "taches" || n == "tasks" || n == "todo" || n == "a faire"
 }
 

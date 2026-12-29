@@ -3,6 +3,15 @@ package app.myown.agenda.ui
 import app.myown.core.android.util.Tr
 import app.myown.core.android.util.tr
 import app.myown.agenda.R
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -340,6 +349,8 @@ fun TimelineView(
     onOpen: (Occurrence) -> Unit,
     onToggleTask: (Occurrence) -> Unit,
     onCreateAt: (LocalDateTime) -> Unit,
+    canMove: (Occurrence) -> Boolean = { false },
+    onMove: (Occurrence, LocalDateTime) -> Unit = { _, _ -> },
 ) {
     val base = remember(days) { if (days == 7) LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) else LocalDate.now() }
     fun pageOf(d: LocalDate): Int {
@@ -397,8 +408,12 @@ fun TimelineView(
                                 modifier = Modifier.offset(x = 6.dp, y = (-7).dp))
                         }
                     }
-                    dates.forEach { d ->
-                        DayColumn(d, byDay[d].orEmpty().filter { it.kind == OccKind.EVENT && !it.allDay && !it.multiDay }, onOpen, onCreateAt, Modifier.weight(1f))
+                    // Colonne d'où part un glissement : au-dessus des autres, pour que l'événement reste visible.
+                    var dragged by remember { mutableStateOf<LocalDate?>(null) }
+                    dates.forEachIndexed { i, d ->
+                        DayColumn(d, byDay[d].orEmpty().filter { it.kind == OccKind.EVENT && !it.allDay && !it.multiDay }, onOpen, onCreateAt,
+                            canMove, dayShifts = -i..(days - 1 - i), onDragging = { dragged = if (it) d else null }, onMove,
+                            Modifier.weight(1f).zIndex(if (dragged == d) 1f else 0f))
                     }
                 }
             }
@@ -438,7 +453,10 @@ private fun AllDayChip(o: Occurrence, day: LocalDate, days: Int, onOpen: (Occurr
 
 /** Colonne horaire d'un jour : événements placés à l'heure, côte à côte quand ils se chevauchent. */
 @Composable
-private fun DayColumn(day: LocalDate, events: List<Occurrence>, onOpen: (Occurrence) -> Unit, onCreateAt: (LocalDateTime) -> Unit, modifier: Modifier) {
+private fun DayColumn(
+    day: LocalDate, events: List<Occurrence>, onOpen: (Occurrence) -> Unit, onCreateAt: (LocalDateTime) -> Unit,
+    canMove: (Occurrence) -> Boolean, dayShifts: IntRange, onDragging: (Boolean) -> Unit, onMove: (Occurrence, LocalDateTime) -> Unit, modifier: Modifier,
+) {
     val laid = remember(events) { layoutColumns(events) }
     var now by remember { mutableStateOf(LocalTime.now()) }
     LaunchedEffect(Unit) { while (true) { delay(60_000); now = LocalTime.now() } }
@@ -455,13 +473,37 @@ private fun DayColumn(day: LocalDate, events: List<Occurrence>, onOpen: (Occurre
             val c = occColor(o)
             val top: Dp = HOUR * (startMin / 60f)
             val height: Dp = (HOUR * ((endMin - startMin) / 60f)).coerceAtLeast(20.dp)
+            // Appui long puis glisser : l'événement se cale par quarts d'heure et par jours pendant le geste.
+            var target by remember(o.key) { mutableStateOf<LocalDateTime?>(null) }
+            val density = LocalDensity.current
+            val haptic = LocalHapticFeedback.current
+            val movable = canMove(o)
+            val drag = if (!movable) Modifier else Modifier.pointerInput(o.key, w, dayShifts) {
+                var dx = 0f; var dy = 0f
+                fun end() { target = null; onDragging(false) }
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { dx = 0f; dy = 0f; target = o.start; onDragging(true); haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                    onDragCancel = ::end,
+                    onDragEnd = { val t = target; end(); if (t != null && t != o.start) onMove(o, t) },
+                ) { change, amount ->
+                    change.consume()
+                    dx += amount.x; dy += amount.y
+                    target = draggedStart(o.start, dy / HOUR.toPx(), dx / w.toPx(), dayShifts)
+                }
+            }
+            val shift = target?.let { t ->
+                IntOffset(with(density) { (w * ChronoUnit.DAYS.between(o.startDate, t.toLocalDate()).toInt()).roundToPx() },
+                    with(density) { (HOUR * (ChronoUnit.MINUTES.between(o.start.toLocalTime(), t.toLocalTime()) / 60f)).roundToPx() })
+            }
             Column(
-                Modifier.offset(x = w / cols * col, y = top).width(w / cols - 1.dp).height(height)
-                    .clip(RoundedCornerShape(4.dp)).background(c).clickable { onOpen(o) }.padding(horizontal = 3.dp, vertical = 1.dp),
+                Modifier.zIndex(if (shift != null) 1f else 0f).offset { shift ?: IntOffset.Zero }.offset(x = w / cols * col, y = top).width(w / cols - 1.dp).height(height)
+                    .then(if (shift != null) Modifier.shadow(6.dp, RoundedCornerShape(4.dp)) else Modifier)
+                    .clip(RoundedCornerShape(4.dp)).background(c).clickable { onOpen(o) }.then(drag).padding(horizontal = 3.dp, vertical = 1.dp),
             ) {
                 Text(o.title, fontSize = 11.sp, lineHeight = 13.sp, color = onColor(c), fontWeight = FontWeight.Medium, maxLines = if (height > 40.dp) 2 else 1, overflow = TextOverflow.Ellipsis,
                     textDecoration = if (o.cancelled) TextDecoration.LineThrough else null)
-                if (height > 44.dp) Text(Dates.time(o.start.toLocalTime()) + (o.location?.let { " · $it" } ?: ""), fontSize = 10.sp, lineHeight = 12.sp, color = onColor(c).copy(alpha = 0.85f), maxLines = 1)
+                if (shift != null) Text(Dates.time(target!!.toLocalTime()), fontSize = 11.sp, lineHeight = 13.sp, color = onColor(c), fontWeight = FontWeight.Bold, maxLines = 1)
+                else if (height > 44.dp) Text(Dates.time(o.start.toLocalTime()) + (o.location?.let { " · $it" } ?: ""), fontSize = 10.sp, lineHeight = 12.sp, color = onColor(c).copy(alpha = 0.85f), maxLines = 1)
             }
         }
         if (day == LocalDate.now()) {
@@ -470,6 +512,17 @@ private fun DayColumn(day: LocalDate, events: List<Occurrence>, onOpen: (Occurre
             Box(Modifier.offset(x = (-4).dp, y = y - 5.dp).size(10.dp).background(MaterialTheme.colorScheme.error, CircleShape))
         }
     }
+}
+
+/**
+ * Début d'un événement glissé de [hours] heures et [days] colonnes : calé au quart d'heure, dans la
+ * même journée et dans les jours affichés ([dayShifts]).
+ */
+internal fun draggedStart(start: LocalDateTime, hours: Float, days: Float, dayShifts: IntRange): LocalDateTime {
+    val minutes = start.hour * 60 + start.minute
+    // Moins d'un demi-quart d'heure : l'heure n'est pas touchée, même si elle ne tombe pas sur un quart.
+    val moved = if (abs(hours * 60) < 7.5f) minutes else (((minutes + hours * 60) / 15).roundToInt() * 15).coerceIn(0, 23 * 60 + 45)
+    return start.toLocalDate().plusDays(days.roundToInt().coerceIn(dayShifts).toLong()).atTime(moved / 60, moved % 60)
 }
 
 /** Répartit les événements qui se chevauchent en colonnes (algorithme glouton par grappes). */

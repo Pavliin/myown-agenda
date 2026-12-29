@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Seul dossier que l'appli peut prêter à une autre : les événements partagés, dans le cache. -->
+<paths>
+    <cache-path name="shared" path="shared/" />
+</paths>

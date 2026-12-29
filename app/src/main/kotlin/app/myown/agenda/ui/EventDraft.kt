@@ -76,7 +76,7 @@ internal data class EventDraft(
         c.description = notes.ifBlank { null }
         // Règle non touchée : on garde celle de l'événement, déjà ajustée pour « et les suivants ».
         if (c.recurrenceId == null && (original == null || rule != original.rule)) c.rrule = rule
-        c.alarms = allAlarms()
+        if (original == null || allAlarms() != original.allAlarms()) c.alarms = allAlarms()
     }
 
     companion object {

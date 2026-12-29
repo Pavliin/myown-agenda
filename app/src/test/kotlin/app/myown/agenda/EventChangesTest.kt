@@ -163,6 +163,35 @@ class EventChangesTest {
         assertEquals(listOf(16, 16, 16), occurrences(r).map { it.start.hour })
     }
 
+    // ------------------------------------------------------------ Déplacer d'un jour (AGE-16)
+
+    private fun rule(ics: String) = ICalParser.parse(ics).master("VEVENT")!!.value("RRULE")
+
+    @Test fun movingASeriesMovesItsRule() {
+        val weekly = timed("FREQ=WEEKLY;COUNT=3;BYDAY=MO")
+        val r = edit(weekly, 1, Scope.ALL) { it.copy(start = it.start.plusDays(1), end = it.end.plusDays(1)) }
+        assertEquals("FREQ=WEEKLY;COUNT=3;BYDAY=TU", rule(r.ics!!))
+        assertEquals(listOf(8, 15, 22), days(r.ics!!))
+
+        val split = edit(weekly, 1, Scope.FOLLOWING) { it.copy(start = it.start.plusDays(2), end = it.end.plusDays(2)) }
+        assertEquals(listOf(7), days(split.ics!!))
+        assertEquals(listOf(16, 23), days(split.newSeries!!))
+    }
+
+    @Test fun movingAMonthlySeriesKeepsItsShape() {
+        fun moved(rule: String, days: Long) = rule(edit(timed(rule), 0, Scope.ALL) { it.copy(start = it.start.plusDays(days), end = it.end.plusDays(days)) }.ics!!)
+        // Le 7 décembre 2026 est le 1er lundi du mois.
+        assertEquals("FREQ=MONTHLY;BYMONTHDAY=9", moved("FREQ=MONTHLY;BYMONTHDAY=7", 2))
+        assertEquals("FREQ=MONTHLY;BYDAY=2TU", moved("FREQ=MONTHLY;BYDAY=1MO", 1))
+        assertEquals("FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2", moved("FREQ=MONTHLY;BYDAY=MO;BYSETPOS=1", 1))
+        assertEquals("FREQ=YEARLY;BYMONTHDAY=8;BYMONTH=12", moved("FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=7", 1))
+    }
+
+    @Test fun movingASeriesMovesItsEndDate() {
+        val r = edit(timed("FREQ=DAILY;UNTIL=20261209T090000Z"), 0, Scope.ALL) { it.copy(start = it.start.plusDays(1), end = it.end.plusDays(1)) }
+        assertEquals(listOf(8, 9, 10), days(r.ics!!))
+    }
+
     // ------------------------------------------------------------ Supprimer
 
     @Test fun deleteThisOccurrenceOnly() {

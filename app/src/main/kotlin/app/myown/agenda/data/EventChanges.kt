@@ -5,6 +5,7 @@ import app.myown.core.ical.ICalDate
 import app.myown.core.ical.ICalFactory
 import app.myown.core.ical.ICalParser
 import app.myown.core.ical.ICalProperty
+import app.myown.core.ical.RRule
 import app.myown.core.ical.dtStart
 import app.myown.core.ical.master
 import app.myown.core.ical.overrides
@@ -12,6 +13,8 @@ import app.myown.core.ical.recurrenceId
 import app.myown.core.ical.rrule
 import app.myown.core.ical.touch
 import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
@@ -46,7 +49,7 @@ internal object EventChanges {
                 newSeries.remove("EXDATE"); newSeries.remove("RECURRENCE-ID")
                 newSeries.rrule = newSeries.rrule?.let { it.copy(count = remaining(it.count, master, rid, zone)) }
                 rid.writeTo(newSeries, "DTSTART")
-                edit(newSeries)
+                newSeries.editFollowingStart(zone, edit)
                 newSeries.touch()
                 endSeriesBefore(cal, master, rid, zone)
                 val ncal = ICalFactory.newCalendar(newSeries)
@@ -79,7 +82,7 @@ internal object EventChanges {
      */
     private fun editSeries(cal: ICalComponent, master: ICalComponent, zone: ZoneId, edit: (ICalComponent) -> Unit) {
         val before = master.dtStart
-        edit(master)
+        master.editFollowingStart(zone, edit)
         master.touch(bumpSequence = true)
         val after = master.dtStart ?: return
         if (before == null || after == before) return
@@ -91,6 +94,21 @@ internal object EventChanges {
         master.remove("EXDATE")
         excluded.forEach { master.properties += property("EXDATE", moved(it)) }
         cal.overrides("VEVENT").forEach { ov -> ov.recurrenceId?.let { moved(it).writeTo(ov, "RECURRENCE-ID") } }
+    }
+
+    /**
+     * Applique [edit]. Si le jour change sans que la récurrence soit touchée, elle suit : « chaque
+     * lundi » déplacé au mardi devient « chaque mardi », sinon la série resterait le lundi.
+     */
+    private fun ICalComponent.editFollowingStart(zone: ZoneId, edit: (ICalComponent) -> Unit) {
+        val before = dtStart
+        val rule = value("RRULE")
+        edit(this)
+        val after = dtStart
+        if (rule == null || value("RRULE") != rule || before == null || after == null || before == after) return
+        val z = before.zone(zone)
+        val moved = rrule?.movedWith(before.localDateTime(z), after.localDateTime(z), z) ?: return
+        if (moved.format() != rrule?.format()) rrule = moved
     }
 
     /** Termine une série juste avant [rid] (UNTIL) et retire les exceptions postérieures. */
@@ -122,3 +140,27 @@ internal object EventChanges {
     /** Écrit par le socle, pour garder le nom de fuseau et le type (jour, heure) tels quels. */
     private fun property(name: String, d: ICalDate): ICalProperty = ICalComponent("VEVENT").also { d.writeTo(it, name) }.prop(name)!!
 }
+
+/** La même règle pour une série qui commence le [to] au lieu du [from]. */
+internal fun RRule.movedWith(from: LocalDateTime, to: LocalDateTime, zone: ZoneId): RRule {
+    val delta = Duration.between(from, to)
+    val end = until?.let { it.withLocal(it.localDateTime(if (it is ICalDate.Zoned) it.dateTime.zone else zone).plus(delta)) }
+    val a = from.toLocalDate(); val b = to.toLocalDate()
+    if (a == b) return copy(until = end)
+    val month = if (byMonth == listOf(a.monthValue)) listOf(b.monthValue) else byMonth
+    val only = byDay.singleOrNull()?.takeIf { it.day == a.dayOfWeek }
+    return when {
+        freq == RRule.Freq.WEEKLY -> copy(until = end, byDay = byDay.map { RRule.WeekdayNum(it.ordinal, it.day.plus(b.toEpochDay() - a.toEpochDay())) })
+        freq < RRule.Freq.MONTHLY -> copy(until = end)
+        byMonthDay == listOf(a.dayOfMonth) -> copy(until = end, byMonth = month, byMonthDay = listOf(b.dayOfMonth))
+        // « Le 2e mardi du mois », écrit « 2TU » ou « TU » avec BYSETPOS=2.
+        only != null && only.ordinal != 0 -> copy(until = end, byMonth = month, byDay = listOf(RRule.WeekdayNum(rankInMonth(b, only.ordinal), b.dayOfWeek)))
+        only != null && bySetPos.size == 1 -> copy(until = end, byMonth = month, byDay = listOf(RRule.WeekdayNum(0, b.dayOfWeek)), bySetPos = listOf(rankInMonth(b, bySetPos[0])))
+        byMonthDay.isEmpty() && byDay.isEmpty() -> copy(until = end, byMonth = month)
+        else -> copy(until = end)
+    }
+}
+
+/** Rang de ce jour de semaine dans son mois ; -1 (« dernier ») si la règle comptait depuis la fin et que c'est encore vrai. */
+private fun rankInMonth(d: LocalDate, previous: Int): Int =
+    if (previous < 0 && d.dayOfMonth + 7 > d.lengthOfMonth()) -1 else (d.dayOfMonth - 1) / 7 + 1

@@ -3,6 +3,18 @@ package app.myown.agenda.ui
 import app.myown.core.android.util.Tr
 import app.myown.core.android.util.tr
 import app.myown.agenda.R
+import android.content.ClipData
+import android.content.Context
+import androidx.core.content.FileProvider
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
+import app.myown.agenda.data.IcsFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
+import java.io.File
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -135,7 +147,7 @@ import java.time.temporal.TemporalAdjusters
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, start: LocalDateTime?) -> Unit, onDuplicate: (href: String, occKey: String) -> Unit, onSettings: () -> Unit) {
+fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, start: LocalDateTime?) -> Unit, onDuplicate: (href: String, occKey: String) -> Unit, onSettings: () -> Unit, onSearch: () -> Unit) {
     val mode by vm.mode.collectAsState()
     val anchor by vm.anchor.collectAsState()
     val selected by vm.selectedDay.collectAsState()
@@ -148,12 +160,20 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var modeMenu by remember { mutableStateOf(false) }
-    var detail by remember { mutableStateOf<Occurrence?>(null) }
+    val detail by vm.detail.collectAsState()
+    var move by remember { mutableStateOf<Pair<Occurrence, LocalDateTime>?>(null) }
     var newTask by remember { mutableStateOf(false) }
     var newCalendar by remember { mutableStateOf<Boolean?>(null) }
     var goTo by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) {
+        // collectLatest : une nouvelle suppression remplace tout de suite le message de la précédente.
+        vm.deleted.collectLatest { o ->
+            val r = snackbar.showSnackbar(tr(R.string.x_deleted, o.summary.ifBlank { tr(R.string.untitled) }), tr(R.string.undo), duration = SnackbarDuration.Long)
+            if (r == SnackbarResult.ActionPerformed) vm.undoDelete(o)
+        }
+    }
 
     val title = when (mode) {
         ViewMode.MONTH -> Dates.monthTitle(anchor)
@@ -226,6 +246,7 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
                         navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, tr(R.string.menu)) } },
                         actions = {
                             if (sync is AgendaRepository.SyncState.Failed) Icon(Icons.Outlined.CloudOff, tr(R.string.offline), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, tr(R.string.search)) }
                             IconButton(onClick = { vm.goToday() }) { Icon(Icons.Outlined.Today, tr(R.string.today)) }
                             Box {
                                 TextButton(onClick = { modeMenu = true }) { Text(mode.label) }
@@ -260,7 +281,7 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
                 onRefresh = { vm.refresh() },
                 modifier = Modifier.padding(pad).fillMaxSize(),
             ) {
-                val open: (Occurrence) -> Unit = { detail = it }
+                val open: (Occurrence) -> Unit = { vm.detail.value = it }
                 val toggle: (Occurrence) -> Unit = { vm.toggleTask(it.href) }
                 when (mode) {
                     ViewMode.MONTH -> MonthView(anchor, selected, byDay,
@@ -268,13 +289,21 @@ fun AgendaScreen(vm: AgendaViewModel, onEdit: (href: String?, occKey: String?, s
                         onSelect = { vm.selectedDay.value = it }, onOpen = open, onToggleTask = toggle)
                     ViewMode.SCHEDULE -> ScheduleView(range.first, range.second, anchor, byDay, open, toggle)
                     else -> TimelineView(mode.days, anchor, byDay, onAnchor = { vm.anchor.value = it }, onOpen = open, onToggleTask = toggle,
-                        onCreateAt = { onEdit(null, null, it) })
+                        onCreateAt = { onEdit(null, null, it) },
+                        canMove = { o -> calendars.firstOrNull { it.url == o.calendarUrl }?.writable == true },
+                        onMove = { o, start -> if (o.recurring) move = o to start else vm.move(o, start, Scope.ALL) })
                 }
             }
         }
     }
 
-    detail?.let { occ -> OccurrenceSheet(vm, occ, onDismiss = { detail = null }, onEdit = { detail = null; onEdit(occ.href, occ.key, null) }, onDuplicate = { detail = null; onDuplicate(occ.href, occ.key) }) }
+    detail?.let { occ ->
+        val close = { vm.detail.value = null }
+        OccurrenceSheet(vm, occ, onDismiss = close, onEdit = { close(); onEdit(occ.href, occ.key, null) }, onDuplicate = { close(); onDuplicate(occ.href, occ.key) })
+    }
+    move?.let { (occ, start) ->
+        ScopeDialog(tr(R.string.move), onDismiss = { move = null }) { s -> move = null; vm.move(occ, start, s) }
+    }
     if (goTo) GoToDialog(
         initial = if (mode == ViewMode.MONTH) selected else anchor,
         onDismiss = { goTo = false },
@@ -357,9 +386,12 @@ fun OccurrenceSheet(vm: AgendaViewModel, occ: Occurrence, onDismiss: () -> Unit,
                     OutlinedButton(onClick = onDuplicate) {
                         Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.duplicate))
                     }
-                    OutlinedButton(onClick = { if (occ.recurring) askScope = true else scope.launch { obj?.let { vm.repo.deleteEvent(it, occ, Scope.ALL) }; onDismiss() } }) {
+                    OutlinedButton(onClick = { if (occ.recurring) askScope = true else { vm.delete(occ, Scope.ALL); onDismiss() } }) {
                         Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.delete))
                     }
+                }
+                if (occ.kind == OccKind.EVENT) OutlinedButton(onClick = { obj?.let { o -> scope.launch { shareEvent(context, o) } } }) {
+                    Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr(R.string.share))
                 }
                 if (occ.kind != OccKind.EVENT) {
                     if (writable) FilledTonalButton(onClick = { vm.toggleTask(occ.href); onDismiss() }) {
@@ -377,8 +409,21 @@ fun OccurrenceSheet(vm: AgendaViewModel, occ: Occurrence, onDismiss: () -> Unit,
     }
     if (askScope) ScopeDialog(tr(R.string.delete), onDismiss = { askScope = false }) { s ->
         askScope = false
-        scope.launch { obj?.let { vm.repo.deleteEvent(it, occ, s) }; onDismiss() }
+        vm.delete(occ, s); onDismiss()
     }
+}
+
+/** Ouvre le menu de partage d'Android avec l'événement en .ics. */
+private suspend fun shareEvent(context: Context, o: CalObject) {
+    val uri = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "shared").apply { deleteRecursively(); mkdirs() }
+        val file = File(dir, IcsFile.fileName(o.summary)).apply { writeText(IcsFile.share(o.ics)) }
+        FileProvider.getUriForFile(context, context.packageName + ".files", file)
+    }
+    val send = Intent(Intent.ACTION_SEND).setType("text/calendar").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, o.summary)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    send.clipData = ClipData.newRawUri(null, uri)
+    context.startActivity(Intent.createChooser(send, null))
 }
 
 fun describeAlarm(d: java.time.Duration): String {

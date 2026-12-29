@@ -108,6 +108,8 @@ data class CalObject(
     }
 }
 
+data class ObjectTitle(val href: String, val summary: String)
+
 @Dao
 interface AgendaDao {
     @Query("SELECT * FROM calendars ORDER BY position, name")
@@ -133,8 +135,15 @@ interface AgendaDao {
     @Query("SELECT * FROM objects WHERE pending != 2 AND isTodo = 0 AND firstStart < :to AND lastEnd >= :from")
     suspend fun eventsInRange(from: Long, to: Long): List<CalObject>
 
-    @Query("SELECT * FROM objects WHERE pending != 2 AND summary LIKE '%' || :q || '%' ORDER BY firstStart DESC LIMIT 100")
-    suspend fun search(q: String): List<CalObject>
+    /** Titres seuls : la recherche compare sans les accents, ce que SQLite ne sait pas faire. */
+    @Query("SELECT href, summary FROM objects WHERE pending != 2")
+    suspend fun titles(): List<ObjectTitle>
+
+    @Query("SELECT * FROM objects WHERE href IN (:hrefs)")
+    suspend fun byHrefs(hrefs: List<String>): List<CalObject>
+
+    @Query("SELECT uid FROM objects WHERE pending != 2 AND uid IN (:uids)")
+    suspend fun knownUids(uids: List<String>): List<String>
 
     @Query("SELECT * FROM objects WHERE href = :href")
     suspend fun get(href: String): CalObject?
