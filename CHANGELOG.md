@@ -5,6 +5,7 @@ La section « Non publié » sert de notes de version : `scripts/release.sh` la 
 
 ## [Non publié]
 
+- Notification des ajouts dans un agenda partagé (cloche dans le menu).
 - Rechercher, glisser, dupliquer, partager un événement ; annuler une suppression.
 - Importer un fichier .ics.
 - Inviter par e-mail, répondre à une invitation.
@@ -12,10 +13,11 @@ La section « Non publié » sert de notes de version : `scripts/release.sh` la 
 - Widget « À venir », raccourcis, rappels qui ouvrent leur événement.
 - Changer la récurrence d'une série.
 - Rappels à jour hors ligne ; refus du serveur signalés.
-- Lecteur d'écran et grands textes mieux pris en charge, heures au format 12 h.
+- Accessibilité améliorée, format 12 h.
 
 <!-- en -->
 
+- Notification of additions to shared calendars (bell in the menu).
 - Search, drag, duplicate and share events; undo a deletion.
 - Import an .ics file.
 - Invite by email, answer an invitation.
@@ -23,7 +25,7 @@ La section « Non publié » sert de notes de version : `scripts/release.sh` la 
 - “Upcoming” widget, shortcuts, reminders that open their event.
 - Change the recurrence of a series.
 - Reminders up to date offline; server refusals reported.
-- Better screen reader and large text support, 12-hour times.
+- Better accessibility, 12-hour times.
 
 ## [0.2.0] - 2026-12-18
 

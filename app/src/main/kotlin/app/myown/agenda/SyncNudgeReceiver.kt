@@ -8,6 +8,6 @@ import android.content.Intent
 class SyncNudgeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as AgendaApp
-        if (app.store.current.value != null) app.repository.requestSync()
+        if (app.store.current.value != null) app.repository.requestSyncAfterTasksApp()
     }
 }

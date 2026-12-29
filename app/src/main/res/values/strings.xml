@@ -149,4 +149,19 @@
         <item quantity="other">%d items</item>
     </plurals>
     <string name="create_on_x_at_y">Create an event on %1$s at %2$s</string>
+    <plurals name="new_in_calendar">
+        <item quantity="one">%1$d new item in %2$s</item>
+        <item quantity="other">%1$d new items in %2$s</item>
+    </plurals>
+    <plurals name="new_in_shared_calendars">
+        <item quantity="one">%1$d new item in shared calendars</item>
+        <item quantity="other">%1$d new items in shared calendars</item>
+    </plurals>
+    <plurals name="and_n_more">
+        <item quantity="one">and %1$d more</item>
+        <item quantity="other">and %1$d more</item>
+    </plurals>
+    <string name="shared_additions">New in shared calendars</string>
+    <string name="new_in_x">New in %1$s</string>
+    <string name="notify_additions_x">Notify me about additions to %1$s</string>
 </resources>

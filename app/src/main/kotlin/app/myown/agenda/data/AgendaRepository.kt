@@ -40,12 +40,15 @@ import app.myown.core.ical.master
 import app.myown.core.ical.overrides
 import app.myown.core.ical.recurrenceId
 import app.myown.core.ical.summary
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.UUID
@@ -61,6 +64,7 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
     val dao = db.dao()
     private val mutex = Mutex()
     private val remindersMutex = Mutex()
+    private val flags = context.getSharedPreferences("sync", Context.MODE_PRIVATE)
     private val zone get() = ZoneId.systemDefault()
 
     sealed class SyncState {
@@ -72,6 +76,7 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
     private companion object {
         /** Réponses qui ne changeront pas en réessayant : droits, adresse disparue, contenu refusé, quota. */
         val REFUSED = setOf(400, 403, 404, 405, 409, 413, 415, 422, 507)
+        const val OWN_TASKS = "ownTasks"
     }
 
     private val _state = MutableStateFlow<SyncState>(SyncState.Idle)
@@ -134,6 +139,8 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
 
     suspend fun setVisible(url: String, v: Boolean) { dao.setVisible(url, v); scheduleReminders(); UpcomingWidget.refresh(context) }
     suspend fun setShowTasks(url: String, v: Boolean) { dao.setShowTasks(url, v); UpcomingWidget.refresh(context) }
+
+    suspend fun setNotifyAdditions(url: String, v: Boolean) = dao.setNotifyAdditions(url, v)
 
     suspend fun createCalendar(name: String, color: String, tasks: Boolean): String? {
         val dav = store.client() ?: return null
@@ -270,24 +277,47 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
         WorkManager.getInstance(context).enqueueUniquePeriodicWork("sync-periodic", ExistingPeriodicWorkPolicy.KEEP, req)
     }
 
-    suspend fun sync(): Boolean = mutex.withLock {
-        val dav = store.client() ?: return false
+    /** L'appli Tâches de ce téléphone vient d'envoyer des tâches : celles qui arrivent ne sont pas des nouveautés. */
+    fun requestSyncAfterTasksApp() {
+        flags.edit().putBoolean(OWN_TASKS, true).apply()
+        requestSync()
+    }
+
+    /** Agendas de l'utilisateur où d'autres peuvent écrire (Nextcloud). Null si le serveur n'a pas répondu à la question. */
+    private suspend fun sharedByMe(cal: CalDavClient): Set<String>? = try {
+        val body = """<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:oc="${Ns.OC}"><d:prop><oc:invite/></d:prop></d:propfind>"""
+        cal.dav.propfind(cal.calendarHome(), 1, body).responses
+            .filter { r ->
+                r.prop(Ns.OC, "invite")?.childElements(Ns.OC, "user").orEmpty()
+                    .any { u -> u.childElements(Ns.OC, "access").any { it.childElements(Ns.OC, "read-write").isNotEmpty() } }
+            }
+            .map { cal.dav.resolve(it.href).toString() }.toSet()
+    } catch (e: DavException) { if (e.code == 401) throw e else null }
+
+    suspend fun sync(): Boolean = store.client()?.let { sync(it) } ?: false
+
+    internal suspend fun sync(dav: DavClient): Boolean = mutex.withLock {
         val cal = CalDavClient(dav)
         _state.value = SyncState.Running
+        val added = mutableListOf<CalObject>()
+        val ownTasks = flags.getBoolean(OWN_TASKS, false)
         try {
             val remote = cal.listCalendars()
             val local = dao.calendars().associateBy { it.url }
-            val firstSync = local.isEmpty()
+            val sharedByMe = sharedByMe(cal)
             remote.forEachIndexed { i, r ->
                 val l = local[r.url]
                 // Par défaut, seules les tâches de la liste « Tâches » s'affichent dans l'agenda.
                 val showTasks = l?.showTasks ?: (r.supportsTodos && isTaskListName(r.displayName))
                 dao.upsertCalendar(CalendarEntity(r.url, r.displayName, r.color, r.writable, r.isShared, r.ownerDisplayName,
-                    r.supportsEvents, r.supportsTodos, l?.syncToken, r.order ?: (100 + i), l?.visible ?: true, showTasks))
+                    r.supportsEvents, r.supportsTodos, l?.syncToken, r.order ?: (100 + i), l?.visible ?: true, showTasks,
+                    sharedByMe?.contains(r.url) ?: (l?.sharedByMe == true), l?.notifyAdditions ?: true))
             }
             (local.keys - remote.map { it.url }.toSet()).forEach { dao.deleteObjectsOf(it); dao.deleteCalendar(it) }
             // Des tâches partent vers Nextcloud : l'appli Tâches sera prévenue après la synchro.
             val sentTasks = dao.pending().any { it.isTodo }
+            // Avant tout téléchargement : un événement déplacé d'un agenda à l'autre n'est pas un ajout.
+            val known = dao.allUids().toSet()
             push(cal)
             val subscriptions = remote.filter { it.isSubscription }.map { it.url }.toSet()
             for (c in dao.calendars()) {
@@ -301,18 +331,23 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
                     val serverHrefs = res.changed.map { dav.resolve(it.href).toString() }.toSet()
                     dao.objectsOf(c.url).filter { it.pending == Pending.NONE && it.href !in serverHrefs }.forEach { dao.delete(it.href) }
                 }
-                dao.upsertAll(res.changed.mapNotNull { o ->
+                val received = res.changed.mapNotNull { o ->
                     val href = dav.resolve(o.href).toString()
                     if (href in pendingHrefs || o.data == null) null else CalObject.from(href, c.url, o.etag, o.data!!, o.data, Pending.NONE)
-                })
+                }
+                dao.upsertAll(received)
+                // Sans jeton, c'est la première lecture de cet agenda : rien n'y est nouveau.
+                if (c.syncToken != null) added += received.filter { it.uid !in known && !(ownTasks && it.isTodo) }
                 res.deletedHrefs.map { dav.resolve(it).toString() }.filter { it !in pendingHrefs }.forEach { dao.delete(it) }
-                dao.upsertCalendar(c.copy(syncToken = res.newToken ?: c.syncToken))
+                res.newToken?.let { dao.setSyncToken(c.url, it) }
             }
             scheduleReminders()
             UpcomingWidget.refresh(context)
             // Sert aux invitations ; un serveur qui ne le donne pas n'empêche pas la synchro.
             try { onAddresses(myAddresses(dav)) } catch (e: IOException) { if (e is DavException && e.code == 401) throw e }
             _state.value = SyncState.Idle
+            // Après une synchro interrompue, ces tâches sont encore à venir : on le retient.
+            if (ownTasks) flags.edit().remove(OWN_TASKS).apply()
             if (sentTasks) app.myown.core.android.util.SyncNudge.send(context, app.myown.core.android.util.SyncNudge.TACHES)
             return true
         } catch (e: Exception) {
@@ -320,6 +355,11 @@ class AgendaRepository(private val context: Context, db: AgendaDb, private val s
             _state.value = SyncState.Failed(describe(e))
             if (e is DavException && e.code == 401) throw e
             return false
+        } finally {
+            // Même si la synchro s'arrête en route : ce qui est enregistré ne sera plus « nouveau » la fois suivante.
+            if (added.isNotEmpty()) withContext(NonCancellable) {
+                SharedAdditions.show(context, SharedAdditions.select(added, dao.calendars(), expander, LocalDateTime.now(zone)))
+            }
         }
     }
 
