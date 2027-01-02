@@ -259,9 +259,10 @@ class ScreensTest {
     }
 
     @Test @Config(fontScale = 2f) fun largeTextKeepsEveryDayAndEventAnnounced() {
-        val o = event("Judo", today.atTime(9, 0))
-        compose.setContent { MaterialTheme { MonthView(today, today, mapOf(today to listOf(o)), {}, {}, {}, {}) } }
-        compose.onAllNodesWithContentDescription("Judo", substring = true).onFirst().assertIsDisplayed()
+        // Le 15 : au début et à la fin d'un mois, le mois voisin, préparé hors de l'écran, montre aussi le jour.
+        val day = today.withDayOfMonth(15)
+        compose.setContent { MaterialTheme { MonthView(day, day, mapOf(day to listOf(event("Judo", day.atTime(9, 0)))), {}, {}, {}, {}) } }
+        compose.onNodeWithContentDescription("Judo", substring = true).assertIsDisplayed()
         compose.onNodeWithText("09:00").assertIsDisplayed()
     }
 }
