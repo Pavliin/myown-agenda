@@ -17,6 +17,7 @@ Appli Android d'agenda pour **Nextcloud et tout serveur CalDAV** (Radicale, Baï
 - Créer une tâche depuis l'agenda (bouton secondaire), cocher une tâche, l'ouvrir dans l'appli Tâches.
 - Rappels à l'heure exacte, reprogrammés après un redémarrage.
 - Hors ligne d'abord, fusion des modifications concurrentes, thème sombre par défaut et couleurs du téléphone.
+- Interface en français ou en anglais, heures au format 12 h ou 24 h, selon les réglages du téléphone.
 
 ## Serveurs compatibles
 
@@ -45,7 +46,7 @@ Pré-requis : JDK 17 et SDK Android (plateforme 36). Créer `local.properties` a
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-L'APK de release est pour l'instant signé avec la clé de débogage : il s'installe tel quel, mais une vraie clé de publication sera nécessaire avant toute diffusion (et pour mettre à jour sans désinstaller une fois la clé changée).
+Construit localement sans clé de publication, l'APK est signé avec la clé de débogage : il s'installe tel quel, pour essayer. Les versions publiées dans les [Releases](https://github.com/Pavliin/myown-agenda/releases) sont signées avec la clé de publication ; il faut désinstaller une version locale avant d'en installer une.
 
 ## Connexion
 

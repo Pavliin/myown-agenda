@@ -15,10 +15,12 @@ An Android calendar that talks directly to your server: Nextcloud, or any other 
 • Dated tasks appear on their day, ready to tick.
 • Deadlines show up 7 days ahead, with a countdown.
 • Works hand in hand with the MyOwn Tasks app.
+• Create a task without leaving the calendar.
 
 <b>Reliable</b>
 • Works offline: everything is saved on the phone, then synced.
 • A change made elsewhere in the meantime is merged, not overwritten.
+• Interface in English or French, times in 12-hour or 24-hour format, following the phone's settings.
 
 <b>Sign-in</b>
 With Nextcloud, you sign in through the browser (SSO included): the app never sees your password. With another CalDAV server: username and password, stored encrypted on the phone.
